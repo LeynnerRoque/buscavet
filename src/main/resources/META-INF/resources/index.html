@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8f4">
+    <title>BuscaVet — Veterinários perto de você</title>
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="/css/styles.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/" aria-label="BuscaVet, início">
+        <span class="brand-mark" aria-hidden="true">+</span>
+        <span>busca<span class="brand-accent">vet</span></span>
+    </a>
+    <p class="topbar-note">Cuidado de confiança, perto de você.</p>
+    <button class="menu-button" id="open-drawer" type="button" aria-controls="vet-drawer" aria-expanded="false">
+        <span aria-hidden="true">＋</span> Cadastrar veterinário
+    </button>
+</header>
+<main class="app-shell">
+    <section class="map-section" aria-label="Mapa de veterinários próximos">
+        <div class="map-heading">
+            <div>
+                <p class="eyebrow">ENCONTRE UM ESPECIALISTA</p>
+                <h1>Veterinários <span>perto de você</span></h1>
+                <p class="map-caption" id="results-caption">Carregando profissionais da região…</p>
+            </div>
+            <div class="map-actions">
+                <form class="search-form" id="search-form" role="search">
+                    <label class="sr-only" for="location-search">Buscar cidade, bairro ou CEP</label>
+                    <span aria-hidden="true">⌕</span>
+                    <input id="location-search" type="search" placeholder="Cidade, bairro ou CEP" autocomplete="off">
+                    <button id="search-button" type="submit">Buscar</button>
+                </form>
+                <button class="location-button" id="locate-button" type="button">
+                    <span aria-hidden="true">◎</span> Minha localização
+                </button>
+            </div>
+        </div>
+        <div class="map-frame">
+            <div id="map" role="application" aria-label="Mapa interativo com veterinários"></div>
+            <div class="map-legend"><span class="legend-dot"></span> Veterinários</div>
+        </div>
+        <p class="map-message" id="map-message" role="status" aria-live="polite"></p>
+    </section>
+
+    <aside class="profile-panel" id="profile-panel" aria-label="Ficha do veterinário" aria-hidden="true">
+        <button class="close-button" id="close-profile" type="button" aria-label="Fechar ficha">×</button>
+        <div class="profile-content" id="profile-content"></div>
+    </aside>
+</main>
+<div class="drawer-backdrop" id="drawer-backdrop"></div>
+<aside class="vet-drawer" id="vet-drawer" aria-label="Cadastro de veterinário" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2>Cadastrar profissional</h2>
+        </div>
+        <button class="close-button" id="close-drawer" type="button" aria-label="Fechar cadastro">×</button>
+    </div>
+    <p class="drawer-intro">Preencha os dados do profissional para exibi-lo no mapa.</p>
+    <form class="vet-form" id="vet-form">
+        <label for="vet-name">Nome completo</label>
+        <input id="vet-name" name="nome" required maxlength="160" autocomplete="name" placeholder="Ex.: Dra. Ana Martins">
+
+        <label for="vet-crmv">CRMV</label>
+        <input id="vet-crmv" name="crmv" required maxlength="80" placeholder="Ex.: CRMV-SP 12345">
+
+        <label for="vet-email">E-mail</label>
+        <input id="vet-email" name="email" type="email" required maxlength="160" autocomplete="email" placeholder="nome@clinica.com.br">
+
+        <label for="vet-city">Cidade</label>
+        <input id="vet-city" name="cidade" required maxlength="120" autocomplete="address-level2" placeholder="Ex.: Campinas">
+
+        <fieldset class="specialty-fieldset">
+            <legend>Especialidades</legend>
+            <div class="specialty-options" id="specialty-options"><span class="form-hint">Carregando especialidades…</span></div>
+        </fieldset>
+
+        <div class="coordinate-heading">
+            <div>
+                <label>Localização no mapa</label>
+                <p class="form-hint">Escolha um ponto no mapa ou use o centro atual.</p>
+            </div>
+            <button class="text-button" id="use-map-center" type="button">Usar centro</button>
+        </div>
+        <button class="pick-location-button" id="pick-map-location" type="button">＋ Escolher ponto no mapa</button>
+        <div class="coordinate-grid">
+            <label>Latitude<input id="vet-latitude" name="latitude" type="number" step="any" readonly required></label>
+            <label>Longitude<input id="vet-longitude" name="longitude" type="number" step="any" readonly required></label>
+        </div>
+        <p class="drawer-message" id="drawer-message" role="status" aria-live="polite"></p>
+        <button class="submit-button" id="submit-vet" type="submit">Cadastrar no mapa</button>
+    </form>
+</aside>
+</body>
+</html>

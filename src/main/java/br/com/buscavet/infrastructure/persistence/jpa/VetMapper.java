@@ -1,0 +1,45 @@
+package br.com.buscavet.infrastructure.persistence.jpa;
+
+import br.com.buscavet.domain.model.Specialty;
+import br.com.buscavet.domain.model.Vet;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+
+@ApplicationScoped
+public class VetMapper {
+    private final SpecialtyMapper specialtyMapper;
+
+    @Inject
+    public VetMapper(SpecialtyMapper specialtyMapper) {
+        this.specialtyMapper = specialtyMapper;
+    }
+
+    public Vet toDomain(VetJpaEntity entity) {
+        return new Vet(
+                entity.id,
+                entity.crmv,
+                entity.nome,
+                entity.email,
+                entity.cidade,
+                entity.latitude,
+                entity.longitude,
+                entity.telefone,
+                entity.especialidades.stream().map(specialtyMapper::toDomain).toList());
+    }
+
+    public VetJpaEntity toEntity(Vet vet) {
+        VetJpaEntity entity = new VetJpaEntity();
+        entity.id = vet.id();
+        entity.crmv = vet.crmv();
+        entity.nome = vet.nome();
+        entity.email = vet.email();
+        entity.cidade = vet.cidade();
+        entity.latitude = vet.latitude();
+        entity.longitude = vet.longitude();
+        entity.telefone = vet.telefone();
+        entity.especialidades = vet.especialidades().stream()
+                .map(specialtyMapper::toEntity)
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
+        return entity;
+    }
+}

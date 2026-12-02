@@ -1,66 +1,35 @@
-# buscavet
+# BuscaVet
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+Aplicação de busca e cadastro de veterinários, construída com Quarkus, Java 21, Hibernate ORM/Panache, H2 e Leaflet. Especialidades e profissionais de demonstração são carregados na inicialização; o banco em memória é recriado quando a aplicação reinicia.
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+## Executar localmente
 
-## Running the application in dev mode
+Com Java 21 instalado, inicie o modo de desenvolvimento:
 
-You can run your application in dev mode that enables live coding using:
-
-```shell script
+```sh
 ./mvnw quarkus:dev
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+Abra <http://localhost:8080> para ver o mapa. A geolocalização do navegador precisa de permissão e de um contexto seguro (localhost é permitido); se não estiver disponível, o mapa usa Campinas como região padrão.
 
-## Packaging and running the application
+## API
 
-The application can be packaged using:
+- `GET /api/veterinarians` lista todos os veterinários.
+- `GET /api/veterinarians?lat=-22.9056&lng=-47.0608&radiusKm=10` filtra e ordena pela distância.
+- `GET /api/veterinarians/1` retorna a ficha completa de um veterinário.
+- `POST /api/veterinarians` cadastra um veterinário com `nome`, `crmv`, `email`, `cidade`, `latitude`, `longitude` e uma lista `especialidades` contendo IDs.
+- `GET /api/specialties` lista as especialidades disponíveis para cadastro.
+- `GET /api/geocoding/search?q=Campinas` procura um endereço no Brasil e retorna `latitude`, `longitude` e `displayName`.
 
-```shell script
+No mapa, use a busca para procurar cidade, bairro ou CEP. Essa busca chama a API Java do BuscaVet, que consulta o Nominatim/OpenStreetMap no backend. O botão de cadastro abre um menu lateral; informe os dados e marque as especialidades. A localização pode ser definida pelo centro do mapa ou escolhendo e arrastando um ponto no mapa.
+
+Exemplo de validação: `curl http://localhost:8080/api/veterinarians` e `curl http://localhost:8080/api/specialties`.
+
+## Testes e pacote
+
+```sh
+./mvnw test
 ./mvnw package
 ```
 
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
-
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
-
-If you want to build an _über-jar_, execute the following command:
-
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
-```
-
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
-
-## Creating a native executable
-
-You can create a native executable using:
-
-```shell script
-./mvnw package -Dnative
-```
-
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
-
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
-```
-
-You can then execute your native executable with: `./target/buscavet-1.0.0-SNAPSHOT-runner`
-
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
-
-## Related Guides
-
-- REST ([guide](https://quarkus.io/guides/rest)): Build RESTful web services and APIs using Jakarta REST (formerly JAX-RS)
-
-## Provided Code
-
-### REST
-
-Easily start your REST Web Services
-
-[Related guide section...](https://quarkus.io/guides/getting-started-reactive#reactive-jax-rs-resources)
+O armazenamento é isolado pelas portas `VetRepository` e `SpecialtyRepository`; para substituir o H2 futuramente, implemente essas portas em outro adaptador. O cadastro está disponível nesta etapa; autenticação e restrição administrativa ainda não fazem parte do escopo.
