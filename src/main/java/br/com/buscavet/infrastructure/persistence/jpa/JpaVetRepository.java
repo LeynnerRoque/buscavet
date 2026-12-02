@@ -38,6 +38,11 @@ public class JpaVetRepository implements VetRepository, PanacheRepositoryBase<Ve
     }
 
     @Override
+    public boolean existsByCrmvOrEmailExcludingId(String crmv, String email, long id) {
+        return count("(crmv = ?1 or email = ?2) and id <> ?3", crmv, email, id) > 0;
+    }
+
+    @Override
     @Transactional
     public Vet save(Vet vet) {
         VetJpaEntity entity = mapper.toEntity(vet);
@@ -47,5 +52,31 @@ public class JpaVetRepository implements VetRepository, PanacheRepositoryBase<Ve
         persist(entity);
         entityManager.flush();
         return mapper.toDomain(entity);
+    }
+
+    @Override
+    @Transactional
+    public Vet update(Vet vet) {
+        VetJpaEntity entity = findByIdOptional(vet.id())
+                .orElseThrow(() -> new IllegalArgumentException("Veterinarian not found"));
+        entity.crmv = vet.crmv();
+        entity.nome = vet.nome();
+        entity.email = vet.email();
+        entity.cidade = vet.cidade();
+        entity.latitude = vet.latitude();
+        entity.longitude = vet.longitude();
+        entity.telefone = vet.telefone();
+        entity.especialidades.clear();
+        entity.especialidades.addAll(vet.especialidades().stream()
+                .map(specialty -> entityManager.getReference(SpecialtyJpaEntity.class, specialty.id()))
+                .toList());
+        entityManager.flush();
+        return mapper.toDomain(entity);
+    }
+
+    @Override
+    @Transactional
+    public boolean deleteById(long id) {
+        return delete("id", id) > 0;
     }
 }

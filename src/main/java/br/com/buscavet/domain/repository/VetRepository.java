@@ -12,5 +12,11 @@ public interface VetRepository {
 
     boolean existsByCrmvOrEmail(String crmv, String email);
 
+    boolean existsByCrmvOrEmailExcludingId(String crmv, String email, long id);
+
     Vet save(Vet vet);
+
+    Vet update(Vet vet);
+
+    boolean deleteById(long id);
 }

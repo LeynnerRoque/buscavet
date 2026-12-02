@@ -114,6 +114,7 @@ export class VetDrawerMenuView {
             nome: String(formData.get("nome")).trim(),
             crmv: String(formData.get("crmv")).trim(),
             email: String(formData.get("email")).trim(),
+            telefone: String(formData.get("telefone") ?? "").trim(),
             cidade: String(formData.get("cidade")).trim(),
             latitude: Number(this.latitude.value),
             longitude: Number(this.longitude.value),

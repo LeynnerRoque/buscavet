@@ -6,6 +6,7 @@ public record VetCreateRequest(
         String nome,
         String crmv,
         String email,
+        String telefone,
         String cidade,
         double latitude,
         double longitude,

@@ -77,6 +77,7 @@ drawer = new VetDrawerMenuView({
         map.centerOn({ latitude: created.latitude, longitude: created.longitude });
         mapMessage.textContent = "Cadastro concluído. Atualizando os veterinários desta região…";
         const loaded = await loadNearby({ latitude: created.latitude, longitude: created.longitude });
+        if (loaded) store.setState({ selectedVeterinarian: created });
         mapMessage.textContent = loaded
             ? "Cadastro concluído e marcador adicionado ao mapa."
             : "Cadastro salvo. Não foi possível atualizar os marcadores; tente novamente.";

@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 public class VetService {
     private static final double EARTH_RADIUS_KM = 6371.0088;
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^[0-9+()\\-.\\s]{8,50}$");
 
     private final VetRepository vetRepository;
     private final SpecialtyRepository specialtyRepository;
@@ -67,11 +68,7 @@ public class VetService {
             throw new VetAlreadyExistsException();
         }
 
-        List<Long> specialtyIds = request.especialidades().stream().distinct().toList();
-        List<Specialty> specialties = specialtyRepository.findSpecialtiesByIds(specialtyIds);
-        if (specialties.size() != specialtyIds.size()) {
-            throw new IllegalArgumentException("One or more specialties do not exist");
-        }
+        List<Specialty> specialties = resolveSpecialties(request.especialidades());
         Vet vet = new Vet(
                 null,
                 crmv,
@@ -80,9 +77,59 @@ public class VetService {
                 request.cidade().trim(),
                 request.latitude(),
                 request.longitude(),
-                null,
+                normalizePhone(request.telefone()),
                 specialties);
         return toResponse(vetRepository.save(vet));
+    }
+
+    @Transactional
+    public Optional<VetResponse> update(long id, VetCreateRequest request) {
+        if (vetRepository.findById(id).isEmpty()) {
+            return Optional.empty();
+        }
+        validate(request);
+        String crmv = request.crmv().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (vetRepository.existsByCrmvOrEmailExcludingId(crmv, email, id)) {
+            throw new VetAlreadyExistsException();
+        }
+        List<Specialty> specialties = resolveSpecialties(request.especialidades());
+        Vet vet = new Vet(
+                id,
+                crmv,
+                request.nome().trim(),
+                email,
+                request.cidade().trim(),
+                request.latitude(),
+                request.longitude(),
+                normalizePhone(request.telefone()),
+                specialties);
+        return Optional.of(toResponse(vetRepository.update(vet)));
+    }
+
+    @Transactional
+    public boolean delete(long id) {
+        return vetRepository.deleteById(id);
+    }
+
+    private List<Specialty> resolveSpecialties(List<Long> specialtyIds) {
+        List<Long> distinctIds = specialtyIds.stream().distinct().toList();
+        List<Specialty> specialties = specialtyRepository.findSpecialtiesByIds(distinctIds);
+        if (specialties.size() != distinctIds.size()) {
+            throw new IllegalArgumentException("One or more specialties do not exist");
+        }
+        return specialties;
+    }
+
+    private String normalizePhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String normalized = phone.trim();
+        if (!PHONE_PATTERN.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("telefone must contain between 8 and 50 digits or phone symbols");
+        }
+        return normalized;
     }
 
     private void validate(VetCreateRequest request) {
@@ -97,6 +144,9 @@ public class VetService {
             throw new IllegalArgumentException("email must be valid");
         }
         new GeoLocation(request.latitude(), request.longitude());
+        if (request.telefone() != null && !request.telefone().isBlank()) {
+            normalizePhone(request.telefone());
+        }
         if (request.especialidades() == null || request.especialidades().isEmpty()) {
             throw new IllegalArgumentException("At least one specialty is required");
         }
