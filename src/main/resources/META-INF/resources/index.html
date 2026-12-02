@@ -13,22 +13,27 @@
 </head>
 <body>
 <header class="topbar">
-    <a class="brand" href="/" aria-label="BuscaVet, início">
-        <span class="brand-mark" aria-hidden="true">+</span>
-        <span>busca<span class="brand-accent">vet</span></span>
-    </a>
+    <div class="topbar-left">
+        <button class="icon-button" id="open-left-menu" type="button" aria-controls="left-menu-drawer" aria-expanded="false" aria-label="Abrir menu lateral">
+            <span aria-hidden="true">☰</span>
+        </button>
+        <a class="brand" href="/" aria-label="BuscaVet, início">
+            <span class="brand-mark" aria-hidden="true">+</span>
+            <span>busca<span class="brand-accent">vet</span></span>
+        </a>
+    </div>
     <p class="topbar-note">Cuidado de confiança, perto de você.</p>
     <button class="menu-button" id="open-drawer" type="button" aria-controls="vet-drawer" aria-expanded="false">
         <span aria-hidden="true">＋</span> Cadastrar veterinário
     </button>
 </header>
+
 <main class="app-shell">
     <section class="map-section" aria-label="Mapa de veterinários próximos">
         <div class="map-heading">
-            <div>
-                <p class="eyebrow">ENCONTRE UM ESPECIALISTA</p>
+            <div class="map-title-group">
                 <h1>Veterinários <span>perto de você</span></h1>
-                <p class="map-caption" id="results-caption">Carregando profissionais da região…</p>
+                <span class="map-caption" id="results-caption">Carregando profissionais da região…</span>
             </div>
             <div class="map-actions">
                 <form class="search-form" id="search-form" role="search">
@@ -54,6 +59,43 @@
         <div class="profile-content" id="profile-content"></div>
     </aside>
 </main>
+
+<!-- Menu Lateral Esquerdo -->
+<div class="drawer-backdrop" id="left-drawer-backdrop"></div>
+<aside class="left-drawer" id="left-menu-drawer" aria-label="Menu principal" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">MENU</p>
+            <h2>BuscaVet</h2>
+        </div>
+        <button class="close-button" id="close-left-menu" type="button" aria-label="Fechar menu">×</button>
+    </div>
+    <nav class="left-menu-list" aria-label="Opções do menu">
+        <button class="left-menu-item" type="button" data-menu-action="settings">
+            <span>⚙</span>
+            <span>Configurações</span>
+            <small class="menu-badge">Em breve</small>
+        </button>
+        <button class="left-menu-item" type="button" data-menu-action="profile">
+            <span>👤</span>
+            <span>Criar perfil</span>
+            <small class="menu-badge">Em breve</small>
+        </button>
+        <button class="left-menu-item" type="button" data-menu-action="help">
+            <span>?</span>
+            <span>Ajuda</span>
+            <small class="menu-badge">Em breve</small>
+        </button>
+        <button class="left-menu-item" type="button" data-menu-action="ai">
+            <span>✦</span>
+            <span>Assistente de IA</span>
+            <small class="menu-badge">Em breve</small>
+        </button>
+    </nav>
+    <p class="drawer-message" id="left-menu-message" role="status" aria-live="polite"></p>
+</aside>
+
+<!-- Drawer Direito: Cadastro de Veterinário -->
 <div class="drawer-backdrop" id="drawer-backdrop"></div>
 <aside class="vet-drawer" id="vet-drawer" aria-label="Cadastro de veterinário" aria-hidden="true">
     <div class="drawer-heading">

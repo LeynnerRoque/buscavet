@@ -49,17 +49,32 @@ export class MapView {
         });
     }
 
+    createVetMarkerIcon(name) {
+        const safeName = String(name ?? "Veterinário")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+        return L.divIcon({
+            className: "vet-pin-wrapper",
+            html: `
+                <div class="vet-pin-card">
+                    <span class="vet-pin-dot" aria-hidden="true"></span>
+                    <span class="vet-pin-label">${safeName}</span>
+                </div>
+            `,
+            iconSize: null,
+            iconAnchor: [13, 13]
+        });
+    }
+
     setVeterinarians(veterinarians) {
         this.markerLayer.clearLayers();
         veterinarians.forEach((veterinarian) => {
-            const marker = L.circleMarker([veterinarian.latitude, veterinarian.longitude], {
-                radius: 9,
-                color: "#ffffff",
-                weight: 3,
-                fillColor: "#23896c",
-                fillOpacity: 1
+            const marker = L.marker([veterinarian.latitude, veterinarian.longitude], {
+                icon: this.createVetMarkerIcon(veterinarian.nome)
             });
-            marker.bindTooltip(veterinarian.nome, { direction: "top", offset: [0, -8] });
             marker.on("click", (event) => {
                 if (this.pickMode) {
                     L.DomEvent.stopPropagation(event);
@@ -77,13 +92,13 @@ export class MapView {
         this.map.setView(point, 13);
         if (this.userMarker) this.map.removeLayer(this.userMarker);
         this.userMarker = L.circleMarker(point, {
-            radius: 7,
+            radius: 8,
             color: "#ffffff",
             weight: 3,
             fillColor: "#4388df",
             fillOpacity: 1
         }).bindTooltip("Sua localização");
-        this.userMarker.addTo(this.map);
+        this.userMarker.addTo(this.markerLayer);
         this.invalidateSize();
     }
 

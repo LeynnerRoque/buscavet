@@ -5,6 +5,7 @@ import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
 import { VetDrawerMenuView } from "./ui/VetDrawerMenuView.js";
+import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SearchBarView } from "./ui/SearchBarView.js";
 
 const api = new VeterinarianApiService();
@@ -65,6 +66,13 @@ async function locateAndLoad() {
     await loadNearby(location);
     locateButton.disabled = false;
 }
+
+new LeftMenuDrawerView({
+    root: document.querySelector("#left-menu-drawer"),
+    backdrop: document.querySelector("#left-drawer-backdrop"),
+    openButton: document.querySelector("#open-left-menu"),
+    onVisibilityChange: () => map.invalidateSize()
+});
 
 drawer = new VetDrawerMenuView({
     root: document.querySelector("#vet-drawer"),
