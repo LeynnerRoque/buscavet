@@ -1,0 +1,35 @@
+nivel,regiao,uf,nome_uf,total_estabelecimentos,origem_osm,origem_receita_cnpj,municipios_com_registros,qtd_clinica,qtd_hospital,qtd_consultorio,qtd_pet_shop_vet,qtd_pronto_socorro,qtd_outros,com_telefone,com_horarios,identificados_24h,informacoes_incompletas,possiveis_duplicidades
+REGIAO,Norte,Norte,Norte,1644,44,1608,194,1503,40,57,41,2,1,1608,6,13,1641,20
+REGIAO,Nordeste,Nordeste,Nordeste,5367,282,5138,724,5004,140,108,110,5,0,5129,62,47,5338,101
+REGIAO,Centro-Oeste,Centro-Oeste,Centro-Oeste,4024,126,3922,331,3785,76,92,66,2,3,3894,18,12,4014,94
+REGIAO,Sudeste,Sudeste,Sudeste,26778,873,26061,1222,25694,421,295,341,23,4,26043,219,151,26680,323
+REGIAO,Sul,Sul,Sul,10456,396,10145,861,9958,183,194,112,8,1,10121,79,39,10420,91
+BRASIL,Brasil,BR,Brasil (Total),48276,1728,46874,3252,45950,860,747,670,40,9,46795,385,262,48100,629
+UF,Norte,AC,Acre,72,0,72,9,66,1,1,4,0,0,72,0,1,72,2
+UF,Nordeste,AL,Alagoas,300,8,295,42,284,7,5,4,0,0,293,1,0,300,4
+UF,Norte,AM,Amazonas,450,16,436,29,409,7,16,17,0,1,436,2,1,448,4
+UF,Norte,AP,Amapá,38,4,35,4,35,2,1,0,0,0,37,0,0,38,0
+UF,Nordeste,BA,Bahia,1444,123,1350,219,1343,30,38,31,2,0,1358,28,23,1428,33
+UF,Nordeste,CE,Ceará,1045,41,1011,110,980,30,8,27,0,0,1005,14,8,1038,20
+UF,Centro-Oeste,DF,Distrito Federal,1136,66,1084,6,1066,26,26,17,0,1,1081,12,5,1131,26
+UF,Sudeste,ES,Espírito Santo,824,29,797,62,778,16,21,9,0,0,798,2,2,824,8
+UF,Centro-Oeste,GO,Goiás,1398,28,1372,173,1295,34,51,15,1,2,1361,2,3,1397,27
+UF,Nordeste,MA,Maranhão,378,8,370,69,353,7,7,11,0,0,364,0,0,378,8
+UF,Sudeste,MG,Minas Gerais,5108,121,5010,556,4873,75,68,84,7,1,4991,24,22,5093,78
+UF,Centro-Oeste,MS,Mato Grosso do Sul,713,15,701,60,686,7,9,11,0,0,688,2,3,711,16
+UF,Centro-Oeste,MT,Mato Grosso,777,17,765,92,738,9,6,23,1,0,764,2,1,775,25
+UF,Norte,PA,Pará,534,15,520,72,487,13,20,14,0,0,519,2,6,534,6
+UF,Nordeste,PB,Paraíba,485,19,467,75,459,11,8,7,0,0,469,5,2,484,1
+UF,Nordeste,PE,Pernambuco,744,24,723,87,670,36,24,12,2,0,714,4,6,742,22
+UF,Nordeste,PI,Piauí,246,15,232,45,233,4,3,6,0,0,232,2,1,245,7
+UF,Sul,PR,Paraná,3964,91,3891,304,3760,68,87,47,1,1,3858,13,7,3957,43
+UF,Sudeste,RJ,Rio de Janeiro,3154,134,3045,84,2951,59,76,61,6,1,2987,27,27,3146,55
+UF,Nordeste,RN,Rio Grande do Norte,449,22,433,60,424,11,6,8,0,0,431,5,6,447,6
+UF,Norte,RO,Rondônia,257,3,254,34,231,10,11,5,0,0,253,1,1,257,4
+UF,Norte,RR,Roraima,70,2,69,4,61,2,4,1,2,0,69,1,2,69,4
+UF,Sul,RS,Rio Grande do Sul,4000,180,3848,345,3874,49,33,40,4,0,3853,32,13,3989,18
+UF,Sul,SC,Santa Catarina,2492,125,2406,221,2324,66,74,25,3,0,2410,34,19,2474,30
+UF,Nordeste,SE,Sergipe,276,22,257,31,258,4,9,4,1,0,263,3,1,276,0
+UF,Sudeste,SP,São Paulo,17692,589,17209,525,17092,271,130,187,10,2,17267,166,100,17617,182
+UF,Norte,TO,Tocantins,223,4,222,42,214,5,4,0,0,0,222,0,2,223,0
+UF,Não identificada,N/I,UF não identificada,7,7,0,2,6,0,1,0,0,0,0,1,0,7,0
