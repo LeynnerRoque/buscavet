@@ -43,3 +43,6 @@ nb-configuration.xml
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+# Raw OpenStreetMap PBF extracts, Receita Federal ZIP dumps and intermediate raw data
+data/raw/

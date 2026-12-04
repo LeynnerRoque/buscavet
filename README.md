@@ -36,4 +36,63 @@ Exemplo de validação: `curl http://localhost:8080/api/veterinarians` e `curl h
 ./mvnw package
 ```
 
-O armazenamento é isolado pelas portas `VetRepository` e `SpecialtyRepository`; para substituir o H2 futuramente, implemente essas portas em outro adaptador. O cadastro está disponível nesta etapa; autenticação e restrição administrativa ainda não fazem parte do escopo.
+O armazenamento é isolado pelas portas `VetRepository`, `SpecialtyRepository` e `VeterinaryEstablishmentRepository`; para substituir o armazenamento atual futuramente, basta trocar o adaptador configurado. O cadastro está disponível nesta etapa; autenticação e restrição administrativa ainda não fazem parte do escopo.
+
+## Base Nacional de Estabelecimentos Veterinários (CSV / Excel)
+
+O BuscaVet carrega a base nacional unificada de estabelecimentos veterinários reais em todo o Brasil, combinando:
+
+1. **OpenStreetMap Brasil** (`brazil-latest.osm.pbf`, Geofabrik — processado via PyOsmium em `scripts/extract_brazil_veterinary.py`), preservando `osm_id`, `osm_type`, horários, atendimento 24h, website, WhatsApp e especialidades;
+2. **Dados Abertos de CNPJ da Receita Federal do Brasil** (CNAE Principal `7500-1/00 — Atividades Veterinárias`, Situação Cadastral `02 — ATIVA`, processado em streaming por `scripts/extract_rfb_cnpj_veterinary.py`) com geocodificação local oficial via **`geocodebr` (IPEA / IBGE CNEFE 2022)**;
+3. **Fusão e deduplicação inteligente** em `scripts/build_national_dataset.py` (enriquece registros OSM com CNPJ/endereço/telefone/e-mail oficiais sem criar duplicidades e adiciona todos os estabelecimentos ativos mapeados pela RFB em todas as 26 UFs + DF).
+
+Arquivos gerados em `data/national/`:
+
+- `data/national/buscavet_estabelecimentos.csv` — fonte primária consumida pelo backend Quarkus em memória (com índice espacial em grade);
+- `data/national/buscavet_estabelecimentos.xlsx` — planilha de auditoria e manutenção manual com 6 abas (`Estabelecimentos`, `Contatos`, `Funcionamento`, `Serviços`, `Cobertura`, `Auditoria`);
+- `data/national/buscavet_raw_tags.csv` — preservação integral das tags originais do OpenStreetMap;
+- `data/national/buscavet_cobertura_nacional.csv` — cobertura estatística das 26 UFs + DF e 5 regiões;
+- `data/national/importacao_log.csv` — histórico auditável de importações.
+
+### Endpoints de Estabelecimentos
+
+- `GET /api/establishments/nearby?lat=...&lng=...&radiusKm=2` — busca por proximidade com filtros combináveis (`hours`, `types`, `wildAnimals`, `exoticAnimals`, `emergency`, `surgery`, `hospitalization`);
+- `GET /api/establishments/bounds?south=...&west=...&north=...&east=...` — busca dinâmica pela área visível do mapa (viewport);
+- `GET /api/establishments/{id}` — ficha completa de um estabelecimento;
+- `GET /api/establishments/status` — resumo da base carregada em memória;
+- `POST /api/establishments/reload` — recarregamento controlado do CSV sem reiniciar o servidor.
+
+### Como atualizar a base nacional
+
+1. Atualizar o extrato OpenStreetMap Brasil (Geofabrik) e reextrair:
+   ```sh
+   curl -fSL -C - https://download.geofabrik.de/south-america/brazil-latest.osm.pbf -o data/raw/brazil-latest.osm.pbf
+   py scripts/extract_brazil_veterinary.py
+   copy data\national\buscavet_estabelecimentos.csv data\raw\osm_veterinary_base.csv
+   ```
+2. Baixar, filtrar (`CNAE 7500-1/00` ativos) e geocodificar localmente a base oficial da Receita Federal (`pip install osmium openpyxl requests geocodebr`):
+   ```sh
+   py scripts/extract_rfb_cnpj_veterinary.py --workers 3
+   ```
+3. Consolidar OSM + Receita Federal nos 5 arquivos finais de `data/national/`:
+   ```sh
+   py scripts/build_national_dataset.py
+   ```
+4. Recarregar a base em memória no Quarkus (sem reiniciar):
+   ```sh
+   curl -X POST http://localhost:8081/api/establishments/reload
+   ```
+
+### Migração futura para PostgreSQL + PostGIS
+
+O domínio e a camada de serviços não dependem do formato CSV nem de planilhas Excel. Quando desejar migrar para PostgreSQL + PostGIS:
+
+1. Importe `data/national/buscavet_estabelecimentos.csv` usando `scripts/migrate_csv_to_postgres.sql` (via `psql`) ou `scripts/migrate_csv_to_postgres.py` (`pip install psycopg[binary]`);
+2. Configure `buscavet.establishments.storage=jpa` e as credenciais PostgreSQL em `application.properties`.
+
+### Licenças e Atribuição
+
+- **OpenStreetMap:** `© contribuidores do OpenStreetMap`, sob a licença **Open Database License (ODbL 1.0)** — <https://www.openstreetmap.org/copyright>.
+- **Receita Federal do Brasil:** Dados Abertos do CNPJ (uso público oficial — Decreto nº 8.777/2016).
+- **IBGE / IPEA (`geocodebr`):** Cadastro Nacional de Endereços para Fins Estatísticos (CNEFE 2022 — dados públicos oficiais).
+- Valores ausentes permanecem vazios/nulos e nunca são inventados; a precisão geográfica de cada registro é informada explicitamente na coluna `precisao_geografica`.
