@@ -28,13 +28,35 @@ button { font: inherit; }
 }
 
 .brand {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 10px;
     color: #173c32;
     font: 800 23px "Manrope", sans-serif;
     letter-spacing: -1.3px;
     text-decoration: none;
+    line-height: 0;
+}
+
+.brand-logo {
+    height: 40px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+    image-rendering: -webkit-optimize-contrast;
+}
+
+.drawer-brand-logo {
+    height: 30px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+}
+
+@media (max-width: 640px) {
+    .brand-logo {
+        height: 32px;
+    }
 }
 
 .brand-mark {
@@ -400,37 +422,492 @@ body.drawer-open { overflow: hidden; }
 
 .map-frame {
     min-height: calc(100vh - 175px);
+    border-radius: 18px;
+    border-color: #cfe3d9;
+    background: #ebf5f0;
+    box-shadow: 0 14px 38px rgba(29, 123, 98, 0.1);
 }
 
-/* Marcador maior com o nome do veterinário */
+/* Mapa 3D minimalista nas cores do BuscaVet (MapLibre GL + OpenFreeMap) */
+#map.maplibregl-map {
+    background: #ebf5f0;
+    font-family: "DM Sans", sans-serif;
+}
+
+/* Seletor segmentado 2D / 3D */
+.map-view-switch {
+    position: absolute;
+    z-index: 500;
+    top: 16px;
+    right: 16px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid #cfe3d9;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 18px rgba(23, 60, 50, 0.12);
+}
+
+.map-view-option {
+    min-width: 42px;
+    height: 30px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--green-dark);
+    font-family: "Manrope", sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.map-view-option:hover:not(.is-active) {
+    background: #edf5f1;
+}
+
+.map-view-option.is-active {
+    background: var(--green);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(29, 123, 98, 0.25);
+}
+
+/* Controles de navegação (Zoom + Bússola 3D) no estilo BuscaVet */
+#map .maplibregl-ctrl-group {
+    border: 1px solid #d5e2dc;
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 6px 18px rgba(23, 60, 50, 0.12);
+}
+
+#map .maplibregl-ctrl-group button {
+    width: 36px;
+    height: 36px;
+    border-top-color: #e6eee9;
+    transition: background 0.15s ease;
+}
+
+#map .maplibregl-ctrl-group button:hover {
+    background: #edf5f1;
+}
+
+#map .maplibregl-ctrl-bottom-right {
+    margin: 0 8px 6px 0;
+}
+
+/* Atribuição discreta em glass pill */
+#map .maplibregl-ctrl-attrib {
+    border: 1px solid #dce6e0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(8px);
+    color: #5b7169;
+    font-size: 10px;
+}
+
+#map .maplibregl-ctrl-attrib a {
+    color: var(--green-dark);
+}
+
+/* Marcador arrastável para escolha de ponto no mapa */
+.selection-pin-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: grab;
+}
+
+.selection-pin-badge {
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: #173c32;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(23, 60, 50, 0.28);
+}
+
+.selection-pin-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--green);
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 12px rgba(29, 123, 98, 0.45);
+}
+
+/* Legenda refinada */
+.map-legend {
+    gap: 14px;
+    padding: 9px 14px;
+    border-color: #dce6e0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 18px rgba(23, 60, 50, 0.1);
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    color: #2c433c;
+}
+
+.legend-dot {
+    background: var(--green);
+    box-shadow: 0 0 0 3px #e3f2eb;
+}
+
+.legend-dot.legend-user {
+    background: #2d7ff9;
+    box-shadow: 0 0 0 3px #ddeafe;
+}
+
+/* Marcador no verde oficial do BuscaVet (#1d7b62) */
 .vet-pin-wrapper {
     background: transparent;
     border: 0;
 }
 
 .vet-pin-card {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px 6px 8px;
+    padding: 6px 13px 6px 7px;
     border-radius: 999px;
-    background: #16241f;
+    background: var(--green);
     color: #ffffff;
     border: 2px solid #ffffff;
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+    box-shadow: 0 8px 20px rgba(29, 123, 98, 0.3);
+    font-family: "Manrope", "DM Sans", sans-serif;
     font-weight: 700;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
+    letter-spacing: -0.2px;
     white-space: nowrap;
     cursor: pointer;
+    transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.vet-pin-card::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    bottom: -6px;
+    width: 10px;
+    height: 10px;
+    background: inherit;
+    border-right: 2px solid #ffffff;
+    border-bottom: 2px solid #ffffff;
+    transform: rotate(45deg);
+    border-bottom-right-radius: 2px;
+}
+
+.vet-pin-card:hover {
+    background: var(--green-dark);
+    transform: translateY(-2px) scale(1.04);
+    box-shadow: 0 10px 24px rgba(21, 92, 73, 0.36);
+}
+
+.vet-pin-wrapper.is-selected .vet-pin-card {
+    background: var(--green-dark);
+    transform: translateY(-2px) scale(1.06);
+    box-shadow: 0 0 0 4px rgba(29, 123, 98, 0.28), 0 10px 26px rgba(21, 92, 73, 0.35);
 }
 
 .vet-pin-dot {
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
     border-radius: 50%;
-    background: #23896c;
-    border: 2px solid #ffffff;
+    background: #ffffff;
+    color: var(--green);
+    font-family: "DM Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1;
     flex-shrink: 0;
+}
+
+.vet-pin-wrapper.is-selected .vet-pin-dot,
+.vet-pin-card:hover .vet-pin-dot {
+    background: #edf5f1;
+    color: var(--green-dark);
+}
+
+/* Etiqueta discreta 24H nos marcadores existentes */
+.vet-pin-24h {
+    padding: 2px 5px;
+    border-radius: 999px;
+    background: #ffffff;
+    color: var(--green-dark);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    line-height: 1.1;
+}
+
+/* Agrupamento discreto de marcadores na paleta BuscaVet */
+.vet-cluster-pin {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--green);
+    color: #ffffff;
+    border: 3px solid #ffffff;
+    box-shadow: 0 6px 18px rgba(29, 123, 98, 0.34);
+    font-family: "Manrope", sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.vet-cluster-pin:hover {
+    background: var(--green-dark);
+    transform: scale(1.08);
+}
+
+/* Botão discreto de filtros e painel */
+.filter-button span:first-child {
+    font-size: 13px;
+    line-height: 1;
+}
+
+.filter-count-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--green);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.filter-count-badge[hidden] {
+    display: none;
+}
+
+.filter-drawer {
+    width: min(390px, 100vw);
+}
+
+.filter-form {
+    gap: 14px;
+}
+
+.filter-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+    margin-top: 8px;
+    align-items: center;
+}
+
+.filter-reset-btn {
+    height: 44px;
+    padding: 0 16px;
+}
+
+/* Ficha flutuante detalhada mantendo identidade visual */
+.profile-panel {
+    max-height: min(74vh, 620px);
+    overflow-y: auto;
+}
+
+.profile-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-right: 28px;
+    margin-bottom: 12px;
+}
+
+.profile-top-row .profile-avatar {
+    margin-bottom: 0;
+}
+
+.profile-top-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 6px;
+}
+
+.profile-pill-24h {
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--green);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+}
+
+.specialty-muted {
+    background: #f1f4f2;
+    color: var(--muted);
+}
+
+.profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.profile-action-btn {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 9px 12px;
+    border: 1px solid #d5e2dc;
+    border-radius: 9px;
+    background: #ffffff;
+    color: var(--green-dark);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.profile-action-btn:hover {
+    background: #edf5f1;
+    border-color: #b7d2c6;
+}
+
+.profile-action-btn.is-primary,
+.profile-action-btn.is-accent {
+    border-color: var(--green);
+    background: var(--green);
+    color: #ffffff;
+}
+
+.profile-action-btn.is-primary:hover,
+.profile-action-btn.is-accent:hover {
+    background: var(--green-dark);
+    border-color: var(--green-dark);
+}
+
+.contact-item {
+    align-items: start;
+}
+
+.contact-body {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.contact-field {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.contact-value {
+    font-size: 13px;
+    color: #263d35;
+}
+
+.detail-grid {
+    margin: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.detail-pair {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 12px;
+}
+
+.detail-pair dt {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.detail-pair dd {
+    margin: 0;
+    color: #263d35;
+    font-weight: 600;
+    text-align: right;
+}
+
+.profile-source-meta {
+    display: grid;
+    gap: 3px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.profile-source-meta p {
+    margin: 0;
+}
+
+@media (max-width: 640px) {
+    .profile-panel {
+        max-height: 70vh;
+        bottom: 12px;
+        border-radius: 16px;
+    }
+}
+
+/* Marcador pulsante da localização do usuário (arrastável para calibração fina) */
+.user-location-wrapper {
+    width: 24px;
+    height: 24px;
+    background: transparent;
+    border: 0;
+    cursor: grab;
+}
+
+.user-location-wrapper:active {
+    cursor: grabbing;
+}
+
+.user-location-pin {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: #2d7ff9;
+    border: 3px solid #ffffff;
+    box-shadow: 0 2px 8px rgba(45, 127, 249, 0.5);
+}
+
+.user-location-pulse {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: rgba(45, 127, 249, 0.24);
+    animation: user-pulse 2.2s ease-out infinite;
+}
+
+@keyframes user-pulse {
+    0% { transform: scale(0.65); opacity: 0.9; }
+    100% { transform: scale(1.7); opacity: 0; }
 }
 
 /* Menu lateral esquerdo */

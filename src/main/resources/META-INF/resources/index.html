@@ -4,11 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f7f8f4">
-    <title>BuscaVet — Veterinários perto de você</title>
+    <title>BuscaVet — Clínicas veterinárias perto de você</title>
+    <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
+    <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
     <link rel="preconnect" href="https://unpkg.com">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="preconnect" href="https://tiles.openfreemap.org">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
     <link rel="stylesheet" href="/css/styles.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
     <script type="module" src="/js/main.js"></script>
 </head>
 <body>
@@ -18,8 +21,14 @@
             <span aria-hidden="true">☰</span>
         </button>
         <a class="brand" href="/" aria-label="BuscaVet, início">
-            <span class="brand-mark" aria-hidden="true">+</span>
-            <span>busca<span class="brand-accent">vet</span></span>
+            <img class="brand-logo"
+                 src="/assets/images/logo-buscavet.png"
+                 srcset="/assets/images/logo-buscavet.png 1x, /assets/images/logo-buscavet-hd.png 2x"
+                 alt="BuscaVet"
+                 width="145"
+                 height="40"
+                 decoding="async"
+                 fetchpriority="high">
         </a>
     </div>
     <p class="topbar-note">Buscavet - seu serviço de busca inteligente para profissionais de Veterinária</p>
@@ -29,11 +38,11 @@
 </header>
 
 <main class="app-shell">
-    <section class="map-section" aria-label="Mapa de veterinários próximos">
+    <section class="map-section" aria-label="Mapa de clínicas veterinárias próximas">
         <div class="map-heading">
             <div class="map-title-group">
-                <h1>Veterinários <span>perto de você</span></h1>
-                <span class="map-caption" id="results-caption">Carregando profissionais da região…</span>
+                <h1>Clínicas veterinárias <span>perto de você</span></h1>
+                <span class="map-caption" id="results-caption">Buscando estabelecimentos na região…</span>
             </div>
             <div class="map-actions">
                 <form class="search-form" id="search-form" role="search">
@@ -45,11 +54,22 @@
                 <button class="location-button" id="locate-button" type="button">
                     <span aria-hidden="true">◎</span> Minha localização
                 </button>
+                <button class="location-button filter-button" id="open-filters" type="button" aria-controls="filter-panel" aria-expanded="false">
+                    <span aria-hidden="true">☰</span> Filtros
+                    <span class="filter-count-badge" id="filter-count-badge" hidden></span>
+                </button>
             </div>
         </div>
         <div class="map-frame">
             <div id="map" role="application" aria-label="Mapa interativo com veterinários"></div>
-            <div class="map-legend"><span class="legend-dot"></span> Veterinários</div>
+            <div class="map-view-switch" role="group" aria-label="Modo de visualização do mapa">
+                <button class="map-view-option is-active" id="mode-2d" type="button" aria-pressed="true">2D</button>
+                <button class="map-view-option" id="mode-3d" type="button" aria-pressed="false">3D</button>
+            </div>
+            <div class="map-legend">
+                <span class="legend-item"><span class="legend-dot"></span> Estabelecimentos</span>
+                <span class="legend-item"><span class="legend-dot legend-user"></span> Sua localização</span>
+            </div>
         </div>
         <p class="map-message" id="map-message" role="status" aria-live="polite"></p>
     </section>
@@ -66,7 +86,7 @@
     <div class="drawer-heading">
         <div>
             <p class="eyebrow">MENU</p>
-            <h2>BuscaVet</h2>
+            <img class="drawer-brand-logo" src="/assets/images/logo-buscavet.png" srcset="/assets/images/logo-buscavet.png 1x, /assets/images/logo-buscavet-hd.png 2x" alt="BuscaVet" width="109" height="30">
         </div>
         <button class="close-button" id="close-left-menu" type="button" aria-label="Fechar menu">×</button>
     </div>
@@ -93,6 +113,65 @@
         </button>
     </nav>
     <p class="drawer-message" id="left-menu-message" role="status" aria-live="polite"></p>
+</aside>
+
+<!-- Painel de Filtros -->
+<div class="drawer-backdrop" id="filter-backdrop"></div>
+<aside class="vet-drawer filter-drawer" id="filter-panel" aria-label="Filtros de busca" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2>Filtros</h2>
+        </div>
+        <button class="close-button" id="close-filters" type="button" aria-label="Fechar filtros">×</button>
+    </div>
+    <p class="drawer-intro">Combine opções para refinar as clínicas veterinárias exibidas no mapa.</p>
+    <form class="vet-form filter-form" id="filters-form">
+        <fieldset class="specialty-fieldset">
+            <legend>Funcionamento</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="radio" name="hours" value="all" checked><span>Todos</span></label>
+                <label class="specialty-option"><input type="radio" name="hours" value="open_now"><span>Aberto agora</span></label>
+                <label class="specialty-option"><input type="radio" name="hours" value="24h"><span>Somente 24 horas</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend>Tipo</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="checkbox" name="types" value="CLINIC"><span>Clínicas</span></label>
+                <label class="specialty-option"><input type="checkbox" name="types" value="HOSPITAL"><span>Hospitais</span></label>
+                <label class="specialty-option"><input type="checkbox" name="types" value="OFFICE"><span>Consultórios</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend>Atendimento</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="checkbox" name="wildAnimals"><span>Animais silvestres</span></label>
+                <label class="specialty-option"><input type="checkbox" name="exoticAnimals"><span>Animais exóticos</span></label>
+                <label class="specialty-option"><input type="checkbox" name="emergency"><span>Emergência</span></label>
+                <label class="specialty-option"><input type="checkbox" name="surgery"><span>Cirurgias</span></label>
+                <label class="specialty-option"><input type="checkbox" name="hospitalization"><span>Internação</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend>Distância</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="2" checked><span>2 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="5"><span>5 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="10"><span>10 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="20"><span>20 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="30"><span>30 km</span></label>
+            </div>
+        </fieldset>
+
+        <div class="filter-actions">
+            <button class="text-button filter-reset-btn" id="reset-filters" type="button">Limpar</button>
+            <button class="submit-button" type="submit">Aplicar filtros</button>
+        </div>
+    </form>
 </aside>
 
 <!-- Drawer Direito: Cadastro de Veterinário -->

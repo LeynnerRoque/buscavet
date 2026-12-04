@@ -1,9 +1,14 @@
+import { DEFAULT_FILTERS } from "../ui/EstablishmentFilterView.js";
+
 export class VeterinarianStore {
     state = {
+        establishments: [],
         veterinarians: [],
-        selectedVeterinarian: null,
+        selectedItem: null,
+        filters: { ...DEFAULT_FILTERS, types: [] },
         location: null,
         loading: false,
+        syncState: "ready",
         error: null
     };
 
