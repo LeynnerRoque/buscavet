@@ -1,4 +1,3 @@
-import { MapConfig } from "./config/MapConfig.js";
 import { VeterinarianApiService } from "./services/VeterinarianApiService.js";
 import { EstablishmentApiService } from "./services/EstablishmentApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
