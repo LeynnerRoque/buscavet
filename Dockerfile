@@ -20,6 +20,7 @@ COPY --from=build /project/target/quarkus-app/lib/ /deployments/lib/
 COPY --from=build /project/target/quarkus-app/*.jar /deployments/
 COPY --from=build /project/target/quarkus-app/app/ /deployments/app/
 COPY --from=build /project/target/quarkus-app/quarkus/ /deployments/quarkus/
+COPY --from=build --chown=185:185 /project/data/national/buscavet_estabelecimentos.csv /deployments/data/national/buscavet_estabelecimentos.csv
 
 EXPOSE 8080
 USER 185
