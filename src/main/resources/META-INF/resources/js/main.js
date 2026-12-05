@@ -4,12 +4,12 @@ import { GeocodingService } from "./services/GeocodingService.js";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
-import { VetDrawerMenuView } from "./ui/VetDrawerMenuView.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SearchBarView } from "./ui/SearchBarView.js";
 import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
+const TOKEN_KEY = "buscavet:auth-token";
 
 const vetApi = new VeterinarianApiService();
 const establishmentApi = new EstablishmentApiService();
@@ -20,7 +20,6 @@ const resultsCaption = document.querySelector("#results-caption");
 const locateButton = document.querySelector("#locate-button");
 const searchInput = document.querySelector("#location-search");
 
-let drawer;
 let activeAbortController = null;
 let pendingSyncTimer = null;
 let lastRenderedKey = null;
@@ -30,7 +29,7 @@ let navigationEpoch = 0;
 const map = new MapView(document.querySelector("#map"), {
     onEstablishmentSelected: (establishment) => selectEstablishment(establishment),
     onVeterinarianSelected: (id) => selectVeterinarian(id),
-    onMapLocationSelected: (location) => drawer?.onMapLocationSelected(location),
+    onMapLocationSelected: () => {},
     onViewportChanged: (bounds) => loadByViewport(bounds)
 });
 
@@ -252,14 +251,6 @@ function saveCalibratedLocation(location) {
     }
 }
 
-function clearCalibratedLocation() {
-    try {
-        window.localStorage.removeItem(CALIBRATED_LOCATION_KEY);
-    } catch {
-        // Ignore storage errors
-    }
-}
-
 async function onUserPinAdjusted(adjustedLocation) {
     lastUserLocation = adjustedLocation;
     saveCalibratedLocation(adjustedLocation);
@@ -299,7 +290,6 @@ async function locateAndLoad({ returningToUser = false } = {}) {
         const requestEpoch = navigationEpoch;
         locateButton.disabled = false;
 
-        // Atualiza posição do GPS em segundo plano caso tenha mudado ou fosse fallback
         map.locateUser().then(async (fresh) => {
             if (!fresh || fresh.isFallback) return;
             const changed = currentKnown.isFallback || movedSignificantly(currentKnown, fresh);
@@ -324,10 +314,138 @@ async function locateAndLoad({ returningToUser = false } = {}) {
     locateButton.disabled = false;
 }
 
+function initAuthModal() {
+    const modal = document.querySelector("#vet-auth-modal");
+    const backdrop = document.querySelector("#auth-modal-backdrop");
+    const openBtn = document.querySelector("#open-auth-modal");
+    const closeBtn = document.querySelector("#close-auth-modal");
+    const toggleModeBtn = document.querySelector("#toggle-auth-mode");
+    const titleEl = document.querySelector("#auth-modal-title");
+    const switchPrefixEl = document.querySelector("#auth-switch-prefix");
+    const openEmailBtn = document.querySelector("#open-email-auth-form");
+    const emailForm = document.querySelector("#email-auth-form");
+    const nameGroup = document.querySelector("#email-name-group");
+    const submitEmailBtn = document.querySelector("#submit-email-auth");
+    const msgEl = document.querySelector("#auth-modal-message");
+
+    let isLoginMode = false;
+
+    const syncLabels = () => {
+        titleEl.textContent = isLoginMode
+            ? "Entre na sua conta profissional BuscaVet"
+            : "Crie sua conta profissional no BuscaVet";
+        switchPrefixEl.textContent = isLoginMode ? "Ainda não tem uma conta?" : "Já tem uma conta?";
+        toggleModeBtn.textContent = isLoginMode ? "Cadastre-se" : "Entrar";
+        nameGroup.hidden = isLoginMode;
+        submitEmailBtn.textContent = isLoginMode ? "Entrar e ir para Vet Home" : "Criar conta e ir para Vet Home";
+
+        const verb = isLoginMode ? "Entrar com" : "Continuar com";
+        modal.querySelector('[data-provider-label="google"]').textContent = `${verb} Google`;
+        modal.querySelector('[data-provider-label="microsoft"]').textContent = `${verb} Microsoft`;
+        modal.querySelector('[data-provider-label="email"]').textContent = `${verb} e-mail`;
+    };
+
+    const openModal = async () => {
+        try {
+            const me = await fetch("/api/auth/me", {
+                headers: window.localStorage.getItem(TOKEN_KEY)
+                    ? { Authorization: `Bearer ${window.localStorage.getItem(TOKEN_KEY)}` }
+                    : {},
+                credentials: "include"
+            });
+            if (me.ok) {
+                window.location.href = "/vet-home.html";
+                return;
+            }
+        } catch {
+            // Opens modal if unauthenticated
+        }
+        msgEl.textContent = "";
+        modal.hidden = false;
+        backdrop.hidden = false;
+        document.body.classList.add("drawer-open");
+    };
+
+    const closeModal = () => {
+        modal.hidden = true;
+        backdrop.hidden = true;
+        document.body.classList.remove("drawer-open");
+    };
+
+    openBtn?.addEventListener("click", openModal);
+    closeBtn?.addEventListener("click", closeModal);
+    backdrop?.addEventListener("click", closeModal);
+
+    toggleModeBtn?.addEventListener("click", () => {
+        isLoginMode = !isLoginMode;
+        msgEl.textContent = "";
+        syncLabels();
+    });
+
+    openEmailBtn?.addEventListener("click", () => {
+        emailForm.hidden = !emailForm.hidden;
+        if (!emailForm.hidden) {
+            document.querySelector("#auth-email")?.focus();
+        }
+    });
+
+    modal?.querySelectorAll(".auth-provider-btn[data-provider]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const provider = btn.dataset.provider;
+            window.location.href = `/api/auth/oidc/${provider}/start`;
+        });
+    });
+
+    emailForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        msgEl.textContent = "";
+        const email = document.querySelector("#auth-email").value.trim();
+        const password = document.querySelector("#auth-password").value;
+        const fullName = document.querySelector("#auth-fullname").value.trim();
+
+        const endpoint = isLoginMode ? "/api/auth/login" : "/api/auth/register";
+        const body = isLoginMode ? { email, password } : { fullName, email, password };
+
+        const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(body)
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            msgEl.textContent = data.message || "Falha na autenticação. Verifique os dados.";
+            return;
+        }
+        if (data.token) {
+            window.localStorage.setItem(TOKEN_KEY, data.token);
+        }
+        window.location.href = "/vet-home.html";
+    });
+
+    syncLabels();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("authRequired") === "1" || params.get("authError")) {
+        if (params.get("authError")) {
+            msgEl.textContent = "Não foi possível concluir o login social. Tente novamente ou use e-mail e senha.";
+        }
+        openModal();
+    }
+}
+
 new LeftMenuDrawerView({
     root: document.querySelector("#left-menu-drawer"),
     backdrop: document.querySelector("#left-drawer-backdrop"),
     openButton: document.querySelector("#open-left-menu"),
+    onAction: (action) => {
+        if (action === "profile") {
+            document.querySelector("#open-auth-modal")?.click();
+            return true;
+        }
+        return false;
+    },
     onVisibilityChange: () => map.invalidateSize()
 });
 
@@ -347,24 +465,6 @@ new EstablishmentFilterView({
     }
 });
 
-drawer = new VetDrawerMenuView({
-    root: document.querySelector("#vet-drawer"),
-    backdrop: document.querySelector("#drawer-backdrop"),
-    openButton: document.querySelector("#open-drawer"),
-    api: vetApi,
-    map,
-    onCreated: async (created) => {
-        map.clearSelectionLocation();
-        map.centerOn({ latitude: created.latitude, longitude: created.longitude }, 15);
-        const existingVets = store.state.veterinarians.filter((v) => v.id !== created.id);
-        store.setState({
-            veterinarians: [...existingVets, created],
-            selectedItem: { type: "veterinarian", data: created }
-        });
-        mapMessage.textContent = "Cadastro concluído e marcador adicionado ao mapa.";
-    }
-});
-
 new SearchBarView({
     form: document.querySelector("#search-form"),
     input: document.querySelector("#location-search"),
@@ -378,5 +478,6 @@ new SearchBarView({
     }
 });
 
+initAuthModal();
 locateButton.addEventListener("click", () => locateAndLoad({ returningToUser: true }));
 locateAndLoad();

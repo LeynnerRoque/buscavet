@@ -32,8 +32,8 @@
         </a>
     </div>
     <p class="topbar-note">Buscavet - seu serviço de busca inteligente para profissionais de Veterinária</p>
-    <button class="menu-button" id="open-drawer" type="button" aria-controls="vet-drawer" aria-expanded="false">
-        <span aria-hidden="true">＋</span> Cadastrar veterinário
+    <button class="menu-button" id="open-auth-modal" type="button" aria-haspopup="dialog" aria-controls="vet-auth-modal">
+        <span aria-hidden="true">＋</span> Cadastra-se
     </button>
 </header>
 
@@ -98,8 +98,8 @@
         </button>
         <button class="left-menu-item" type="button" data-menu-action="profile">
             <span>👤</span>
-            <span>Criar perfil</span>
-            <small class="menu-badge">Em breve</small>
+            <span>Portal do Veterinário</span>
+            <small class="menu-badge">Vet Home</small>
         </button>
         <button class="left-menu-item" type="button" data-menu-action="help">
             <span>?</span>
@@ -174,53 +174,50 @@
     </form>
 </aside>
 
-<!-- Drawer Direito: Cadastro de Veterinário -->
-<div class="drawer-backdrop" id="drawer-backdrop"></div>
-<aside class="vet-drawer" id="vet-drawer" aria-label="Cadastro de veterinário" aria-hidden="true">
-    <div class="drawer-heading">
-        <div>
-            <p class="eyebrow">BUSCAVET</p>
-            <h2>Cadastrar profissional</h2>
-        </div>
-        <button class="close-button" id="close-drawer" type="button" aria-label="Fechar cadastro">×</button>
+<!-- Modal de Cadastro / Login do Veterinário -->
+<div class="auth-modal-backdrop" id="auth-modal-backdrop" hidden></div>
+<section class="auth-modal" id="vet-auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <button class="close-button" id="close-auth-modal" type="button" aria-label="Fechar janela de acesso">×</button>
+    <p class="eyebrow">PORTAL DO VETERINÁRIO</p>
+    <h2 id="auth-modal-title">Crie sua conta profissional no BuscaVet</h2>
+    <p class="auth-switch-row">
+        <span id="auth-switch-prefix">Já tem uma conta?</span>
+        <button type="button" class="auth-link-button" id="toggle-auth-mode">Entrar</button>
+    </p>
+
+    <div class="auth-providers">
+        <button type="button" class="auth-provider-btn is-google" data-provider="google">
+            <span class="provider-badge">G</span>
+            <span data-provider-label="google">Continuar com Google</span>
+        </button>
+        <button type="button" class="auth-provider-btn" data-provider="microsoft">
+            <span class="provider-badge">⊞</span>
+            <span data-provider-label="microsoft">Continuar com Microsoft</span>
+        </button>
+        <button type="button" class="auth-provider-btn" id="open-email-auth-form" type="button">
+            <span class="provider-badge">✉</span>
+            <span data-provider-label="email">Continuar com e-mail</span>
+        </button>
     </div>
-    <p class="drawer-intro">Preencha os dados do profissional para exibi-lo no mapa.</p>
-    <form class="vet-form" id="vet-form">
-        <label for="vet-name">Nome completo</label>
-        <input id="vet-name" name="nome" required maxlength="160" autocomplete="name" placeholder="Ex.: Dra. Ana Martins">
 
-        <label for="vet-crmv">CRMV</label>
-        <input id="vet-crmv" name="crmv" required maxlength="80" placeholder="Ex.: CRMV-SP 12345">
-
-        <label for="vet-email">E-mail</label>
-        <input id="vet-email" name="email" type="email" required maxlength="160" autocomplete="email" placeholder="nome@clinica.com.br">
-
-        <label for="vet-phone">Telefone</label>
-        <input id="vet-phone" name="telefone" type="tel" maxlength="50" autocomplete="tel" placeholder="Ex.: (19) 99999-0000">
-
-        <label for="vet-city">Cidade</label>
-        <input id="vet-city" name="cidade" required maxlength="120" autocomplete="address-level2" placeholder="Ex.: São Paulo">
-
-        <fieldset class="specialty-fieldset">
-            <legend>Especialidades</legend>
-            <div class="specialty-options" id="specialty-options"><span class="form-hint">Carregando especialidades…</span></div>
-        </fieldset>
-
-        <div class="coordinate-heading">
-            <div>
-                <label>Localização no mapa</label>
-                <p class="form-hint">Escolha um ponto no mapa ou use o centro atual.</p>
-            </div>
-            <button class="text-button" id="use-map-center" type="button">Usar centro</button>
+    <form class="auth-email-form" id="email-auth-form" hidden>
+        <div id="email-name-group">
+            <label for="auth-fullname">Nome completo</label>
+            <input id="auth-fullname" name="fullName" type="text" maxlength="180" placeholder="Digite seu nome aqui">
         </div>
-        <button class="pick-location-button" id="pick-map-location" type="button">＋ Escolher ponto no mapa</button>
-        <div class="coordinate-grid">
-            <label>Latitude<input id="vet-latitude" name="latitude" type="number" step="any" readonly required></label>
-            <label>Longitude<input id="vet-longitude" name="longitude" type="number" step="any" readonly required></label>
-        </div>
-        <p class="drawer-message" id="drawer-message" role="status" aria-live="polite"></p>
-        <button class="submit-button" id="submit-vet" type="submit">Cadastrar no mapa</button>
+        <label for="auth-email">E-mail</label>
+        <input id="auth-email" name="email" type="email" required maxlength="180" placeholder="veterinario@clinica.com.br">
+
+        <label for="auth-password">Senha</label>
+        <input id="auth-password" name="password" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres">
+
+        <p class="drawer-message" id="auth-modal-message" role="status" aria-live="polite"></p>
+        <button type="submit" class="submit-button" id="submit-email-auth">Criar conta e ir para Vet Home</button>
     </form>
-</aside>
+
+    <p class="auth-legal">
+        Ao continuar, você acessa a <strong>Vet Home</strong> para gerenciar seu perfil, convênios, horários e solicitações de atendimento.
+    </p>
+</section>
 </body>
 </html>
