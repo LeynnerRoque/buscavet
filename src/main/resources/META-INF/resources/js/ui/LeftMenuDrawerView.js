@@ -1,35 +1,50 @@
-const PLACEHOLDER_MESSAGES = {
-    settings: "Configurações estarão disponíveis em breve.",
-    profile: "Criação de perfil estará disponível em breve.",
-    help: "A central de ajuda estará disponível em breve.",
-    ai: "O assistente de IA estará disponível em breve."
-};
+import { trapFocusInContainer } from "./FocusTrap.js";
 
 export class LeftMenuDrawerView {
-    constructor({ root, backdrop, openButton, onVisibilityChange }) {
+    constructor({ root, backdrop, openButton, i18n, onOpenSettings, onBeforeOpen, onVisibilityChange }) {
         this.root = root;
         this.backdrop = backdrop;
         this.openButton = openButton;
+        this.i18n = i18n;
+        this.onOpenSettings = onOpenSettings;
+        this.onBeforeOpen = onBeforeOpen;
         this.onVisibilityChange = onVisibilityChange;
+        this.closeButton = root.querySelector("#close-left-menu");
         this.message = root.querySelector("#left-menu-message");
 
         openButton.addEventListener("click", () => this.open());
-        root.querySelector("#close-left-menu").addEventListener("click", () => this.close());
+        this.closeButton.addEventListener("click", () => this.close());
         backdrop.addEventListener("click", () => this.close());
 
         root.querySelectorAll("[data-menu-action]").forEach((button) => {
             button.addEventListener("click", () => {
                 const action = button.getAttribute("data-menu-action");
-                this.message.textContent = PLACEHOLDER_MESSAGES[action] ?? "Disponível em breve.";
+                if (action === "settings") {
+                    this.close({ restoreFocus: false });
+                    this.onOpenSettings?.(this.openButton);
+                    return;
+                }
+                const key = `menu.placeholder.${action}`;
+                const translated = this.i18n ? this.i18n.t(key) : "";
+                this.message.textContent = translated && translated !== key
+                    ? translated
+                    : (this.i18n ? this.i18n.t("menu.placeholder.default") : "Disponível em breve.");
             });
         });
 
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && this.isOpen()) this.close();
+            if (!this.isOpen()) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.close();
+                return;
+            }
+            trapFocusInContainer(event, this.root);
         });
     }
 
     open() {
+        this.onBeforeOpen?.();
         this.message.textContent = "";
         this.root.classList.add("is-open");
         this.backdrop.classList.add("is-open");
@@ -37,15 +52,21 @@ export class LeftMenuDrawerView {
         this.openButton.setAttribute("aria-expanded", "true");
         document.body.classList.add("left-drawer-open");
         this.onVisibilityChange?.();
+        const firstAction = this.root.querySelector("[data-menu-action]") ?? this.closeButton;
+        firstAction?.focus();
     }
 
-    close() {
+    close({ restoreFocus = true } = {}) {
+        if (!this.isOpen()) return;
         this.root.classList.remove("is-open");
         this.backdrop.classList.remove("is-open");
         this.root.setAttribute("aria-hidden", "true");
         this.openButton.setAttribute("aria-expanded", "false");
         document.body.classList.remove("left-drawer-open");
         this.onVisibilityChange?.();
+        if (restoreFocus) {
+            this.openButton?.focus();
+        }
     }
 
     isOpen() {

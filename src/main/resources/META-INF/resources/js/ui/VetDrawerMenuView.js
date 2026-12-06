@@ -1,10 +1,14 @@
+import { trapFocusInContainer } from "./FocusTrap.js";
+
 export class VetDrawerMenuView {
-    constructor({ root, backdrop, openButton, api, map, onCreated }) {
+    constructor({ root, backdrop, openButton, api, map, i18n, onBeforeOpen, onCreated }) {
         this.root = root;
         this.backdrop = backdrop;
         this.openButton = openButton;
         this.api = api;
         this.map = map;
+        this.i18n = i18n;
+        this.onBeforeOpen = onBeforeOpen;
         this.onCreated = onCreated;
         this.form = root.querySelector("#vet-form");
         this.message = root.querySelector("#drawer-message");
@@ -21,22 +25,33 @@ export class VetDrawerMenuView {
         backdrop.addEventListener("click", () => this.close());
         root.querySelector("#use-map-center").addEventListener("click", () => {
             this.updateCoordinates(map.getCenterCoordinates());
-            this.setMessage("Coordenadas atualizadas pelo centro do mapa.", false);
+            this.setMessage(this.t("vetForm.coordsUpdated"), false);
         });
         this.pickButton.addEventListener("click", () => {
             this.waitingForLocation = true;
             map.setPickMode(true);
             this.pickButton.classList.add("is-active");
-            this.setMessage("Clique no mapa para marcar o endereço do consultório.", false);
-            this.close({ preservePickMode: true });
+            this.setMessage(this.t("vetForm.pickPrompt"), false);
+            this.close({ preservePickMode: true, restoreFocus: false });
         });
         this.form.addEventListener("submit", (event) => this.submit(event));
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && this.isOpen()) this.close();
+            if (!this.isOpen()) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.close();
+                return;
+            }
+            trapFocusInContainer(event, this.root);
         });
     }
 
+    t(key) {
+        return this.i18n ? this.i18n.t(key) : key;
+    }
+
     async open() {
+        this.onBeforeOpen?.();
         this.waitingForLocation = false;
         this.map.setPickMode(false);
         this.root.classList.add("is-open");
@@ -49,7 +64,8 @@ export class VetDrawerMenuView {
         this.root.querySelector("#vet-name").focus();
     }
 
-    close({ preservePickMode = false } = {}) {
+    close({ preservePickMode = false, restoreFocus = true } = {}) {
+        if (!this.isOpen()) return;
         this.root.classList.remove("is-open");
         this.backdrop.classList.remove("is-open");
         this.root.setAttribute("aria-hidden", "true");
@@ -61,6 +77,9 @@ export class VetDrawerMenuView {
         }
         this.pickButton.classList.remove("is-active");
         this.map.invalidateSize();
+        if (restoreFocus) {
+            this.openButton?.focus();
+        }
     }
 
     isOpen() {
@@ -106,7 +125,7 @@ export class VetDrawerMenuView {
         const formData = new FormData(this.form);
         const specialties = formData.getAll("especialidades").map(Number);
         if (specialties.length === 0) {
-            this.setMessage("Selecione ao menos uma especialidade.");
+            this.setMessage(this.t("vetForm.selectSpecialty"));
             return;
         }
 
@@ -122,12 +141,12 @@ export class VetDrawerMenuView {
         };
 
         this.submitButton.disabled = true;
-        this.setMessage("Salvando cadastro…", false);
+        this.setMessage(this.t("vetForm.saving"), false);
         try {
             const created = await this.api.createVeterinarian(payload);
             await this.onCreated(created);
             this.form.reset();
-            this.setMessage("Cadastro concluído e marcador adicionado ao mapa.", false);
+            this.setMessage(this.t("map.vetCreated"), false);
             this.close();
         } catch (error) {
             this.setMessage(error.message);

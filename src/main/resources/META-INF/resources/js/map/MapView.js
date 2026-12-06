@@ -7,15 +7,20 @@ export class MapView {
         this.onVeterinarianSelected = isLegacyFn ? callbacks : callbacks.onVeterinarianSelected;
         this.onMapLocationSelected = isLegacyFn ? arguments[2] : callbacks.onMapLocationSelected;
         this.onViewportChanged = isLegacyFn ? null : callbacks.onViewportChanged;
+        this.onViewModeChanged = isLegacyFn ? null : callbacks.onViewModeChanged;
+        this.preferences = isLegacyFn ? null : callbacks.preferences;
+        this.i18n = isLegacyFn ? null : callbacks.i18n;
 
         this.pickMode = false;
-        this.is3D = false;
+        this.is3D = this.preferences?.get("mapView") === "3d";
+        this.theme = this.preferences?.getResolvedTheme() ?? "light";
         this.suppressMoveEvents = false;
         this.suppressMoveTimer = null;
         this.moveDebounceTimer = null;
         this.markers = [];
         this.lastRenderArgs = { establishments: [], veterinarians: [], selectedItem: null };
         this.userMarker = null;
+        this.lastUserPinLocation = null;
         this.selectionMarker = null;
 
         const [defaultLat, defaultLng] = MapConfig.defaultCenter;
@@ -24,8 +29,8 @@ export class MapView {
             style: MapConfig.vectorStyleUrl,
             center: [defaultLng, defaultLat],
             zoom: MapConfig.initialZoom,
-            pitch: 0,
-            bearing: 0,
+            pitch: this.is3D ? MapConfig.defaultPitch : 0,
+            bearing: this.is3D ? MapConfig.defaultBearing : 0,
             maxPitch: 68,
             antialias: true,
             attributionControl: false
@@ -42,8 +47,8 @@ export class MapView {
         });
 
         this.map.on("moveend", () => {
-            if (this.suppressMoveEvents || this.pickMode) return;
             this.renderCurrentItems();
+            if (this.suppressMoveEvents || this.pickMode) return;
             if (!this.onViewportChanged) return;
             window.clearTimeout(this.moveDebounceTimer);
             this.moveDebounceTimer = window.setTimeout(() => {
@@ -58,10 +63,53 @@ export class MapView {
         window.addEventListener("resize", this.handleResize);
     }
 
+    t(key, params) {
+        return this.i18n ? this.i18n.t(key, params) : key;
+    }
+
+    shouldAnimate() {
+        if (!this.preferences) return true;
+        return this.preferences.shouldAnimateMap();
+    }
+
     handleResize = () => this.invalidateSize();
 
     invalidateSize() {
         window.setTimeout(() => this.map.resize(), 220);
+    }
+
+    sync3DButtonsUI(enabled3D) {
+        const button2D = document.querySelector("#mode-2d");
+        const button3D = document.querySelector("#mode-3d");
+        this.is3D = enabled3D;
+        if (button2D && button3D) {
+            button2D.classList.toggle("is-active", !enabled3D);
+            button2D.setAttribute("aria-pressed", String(!enabled3D));
+            button3D.classList.toggle("is-active", enabled3D);
+            button3D.setAttribute("aria-pressed", String(enabled3D));
+        }
+        if (this.map.getLayer("buscavet-buildings-3d")) {
+            this.map.setPaintProperty("buscavet-buildings-3d", "fill-extrusion-opacity", enabled3D
+                ? ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14.8, 0.88]
+                : 0);
+        }
+    }
+
+    setViewMode(mode, { fromUserToggle = false } = {}) {
+        const enabled3D = mode === "3d";
+        if (this.is3D === enabled3D) return;
+        this.sync3DButtonsUI(enabled3D);
+        const duration = this.shouldAnimate() ? 650 : 0;
+        this.runWithoutMoveTrigger(() => {
+            this.map.easeTo({
+                pitch: enabled3D ? MapConfig.defaultPitch : 0,
+                bearing: enabled3D ? MapConfig.defaultBearing : 0,
+                duration
+            });
+        }, duration > 0 ? 750 : 120);
+        if (fromUserToggle) {
+            this.onViewModeChanged?.(enabled3D ? "3d" : "2d");
+        }
     }
 
     bind3DToggle() {
@@ -69,44 +117,35 @@ export class MapView {
         const button3D = document.querySelector("#mode-3d");
         if (!button2D || !button3D) return;
 
-        const syncUI = (enabled3D) => {
-            this.is3D = enabled3D;
-            button2D.classList.toggle("is-active", !enabled3D);
-            button2D.setAttribute("aria-pressed", String(!enabled3D));
-            button3D.classList.toggle("is-active", enabled3D);
-            button3D.setAttribute("aria-pressed", String(enabled3D));
-            if (this.map.getLayer("buscavet-buildings-3d")) {
-                this.map.setPaintProperty("buscavet-buildings-3d", "fill-extrusion-opacity", enabled3D
-                    ? ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14.8, 0.88]
-                    : 0);
-            }
-        };
+        this.sync3DButtonsUI(this.is3D);
 
-        const switchMode = (enabled3D) => {
-            if (this.is3D === enabled3D) return;
-            syncUI(enabled3D);
-            this.runWithoutMoveTrigger(() => {
-                this.map.easeTo({
-                    pitch: enabled3D ? MapConfig.defaultPitch : 0,
-                    bearing: enabled3D ? MapConfig.defaultBearing : 0,
-                    duration: 650
-                });
-            }, 750);
-        };
-
-        button2D.addEventListener("click", () => switchMode(false));
-        button3D.addEventListener("click", () => switchMode(true));
+        button2D.addEventListener("click", () => this.setViewMode("2d", { fromUserToggle: true }));
+        button3D.addEventListener("click", () => this.setViewMode("3d", { fromUserToggle: true }));
 
         this.map.on("pitchend", () => {
+            if (this.suppressMoveEvents) return;
             const pitched = this.map.getPitch() >= 10;
             if (pitched !== this.is3D) {
-                syncUI(pitched);
+                this.sync3DButtonsUI(pitched);
+                this.onViewModeChanged?.(pitched ? "3d" : "2d");
             }
         });
     }
 
+    setTheme(themeName) {
+        const normalized = themeName === "dark" ? "dark" : "light";
+        if (this.theme === normalized && this.map.isStyleLoaded()) {
+            this.applyBuscaVetThemeAnd3D();
+            return;
+        }
+        this.theme = normalized;
+        if (this.map.isStyleLoaded()) {
+            this.applyBuscaVetThemeAnd3D();
+        }
+    }
+
     applyBuscaVetThemeAnd3D() {
-        const p = MapConfig.palette;
+        const p = MapConfig.palettes[this.theme] ?? MapConfig.palette;
         const setPaint = (layerId, prop, value) => {
             if (this.map.getLayer(layerId)) {
                 this.map.setPaintProperty(layerId, prop, value);
@@ -144,6 +183,15 @@ export class MapView {
             }
         }
 
+        const extrusionColor = [
+            "interpolate",
+            ["linear"],
+            ["coalesce", ["get", "render_height"], 10],
+            0, p.buildingLow,
+            18, p.buildingMid,
+            45, p.buildingTall
+        ];
+
         if (this.map.getSource("openmaptiles") && !this.map.getLayer("buscavet-buildings-3d")) {
             this.map.addLayer(
                 {
@@ -153,14 +201,7 @@ export class MapView {
                     "source-layer": "building",
                     minzoom: 13.5,
                     paint: {
-                        "fill-extrusion-color": [
-                            "interpolate",
-                            ["linear"],
-                            ["coalesce", ["get", "render_height"], 10],
-                            0, p.buildingLow,
-                            18, p.buildingMid,
-                            45, p.buildingTall
-                        ],
+                        "fill-extrusion-color": extrusionColor,
                         "fill-extrusion-height": [
                             "interpolate",
                             ["linear"],
@@ -183,6 +224,22 @@ export class MapView {
                 },
                 firstSymbolLayerId ?? undefined
             );
+        } else if (this.map.getLayer("buscavet-buildings-3d")) {
+            this.map.setPaintProperty("buscavet-buildings-3d", "fill-extrusion-color", extrusionColor);
+            this.map.setPaintProperty("buscavet-buildings-3d", "fill-extrusion-opacity", this.is3D
+                ? ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14.8, 0.88]
+                : 0);
+        }
+    }
+
+    refreshTranslations() {
+        this.renderCurrentItems();
+        if (this.userMarker && this.lastUserPinLocation) {
+            const title = this.lastUserPinLocation.isFallback
+                ? this.t("map.defaultRegionTitle")
+                : this.t("map.userLocationTitle");
+            this.userMarker.getElement().title = title;
+            this.userMarker.getElement().setAttribute("aria-label", title);
         }
     }
 
@@ -271,11 +328,18 @@ export class MapView {
     }
 
     createGreenPinElement(name, { isSelected = false, is24Hours = false } = {}) {
+        const displayName = String(name || this.t("map.pinDefaultName"));
         const wrapper = document.createElement("div");
         wrapper.className = `vet-pin-wrapper${isSelected ? " is-selected" : ""}`;
 
-        const card = document.createElement("div");
+        const card = document.createElement("button");
+        card.type = "button";
         card.className = "vet-pin-card";
+        card.setAttribute(
+            "aria-label",
+            is24Hours ? this.t("map.pinAria24h", { name: displayName }) : displayName
+        );
+        card.setAttribute("aria-pressed", String(isSelected));
 
         const dot = document.createElement("span");
         dot.className = "vet-pin-dot";
@@ -284,7 +348,7 @@ export class MapView {
 
         const label = document.createElement("span");
         label.className = "vet-pin-label";
-        label.textContent = String(name || "Clínica veterinária");
+        label.textContent = displayName;
 
         card.append(dot, label);
 
@@ -300,10 +364,13 @@ export class MapView {
     }
 
     createClusterElement(count) {
-        const button = document.createElement("div");
+        const button = document.createElement("button");
+        button.type = "button";
         button.className = "vet-cluster-pin";
         button.textContent = String(count);
-        button.title = `${count} estabelecimentos nesta área — clique para aproximar`;
+        const label = this.t("map.clusterTitle", { count });
+        button.title = label;
+        button.setAttribute("aria-label", label);
         return button;
     }
 
@@ -326,7 +393,9 @@ export class MapView {
             ...establishments.map((est) => ({
                 kind: "establishment",
                 id: est.id,
-                name: est.name || est.typeLabel || "Clínica veterinária",
+                name: est.name
+                    || (this.i18n ? this.i18n.translateEstablishmentType(est.type, est.typeLabel) : est.typeLabel)
+                    || this.t("map.pinDefaultName"),
                 latitude: est.latitude,
                 longitude: est.longitude,
                 open24Hours: Boolean(est.open24Hours),
@@ -396,8 +465,9 @@ export class MapView {
             isSelected,
             is24Hours: item.open24Hours
         });
+        const button = element.querySelector("button");
 
-        element.addEventListener("click", (event) => {
+        button.addEventListener("click", (event) => {
             if (this.pickMode) return;
             event.stopPropagation();
             if (item.kind === "establishment") {
@@ -422,12 +492,18 @@ export class MapView {
     }
 
     setUserLocation(location, { onAdjusted, zoom = MapConfig.initialZoom } = {}) {
+        this.lastUserPinLocation = location;
         this.centerOn(location, zoom);
         if (this.userMarker) this.userMarker.remove();
 
+        const title = location.isFallback
+            ? this.t("map.defaultRegionTitle")
+            : this.t("map.userLocationTitle");
         const element = document.createElement("div");
         element.className = "user-location-wrapper";
-        element.title = location.isFallback ? "Região padrão" : "Sua localização";
+        element.title = title;
+        element.setAttribute("role", "img");
+        element.setAttribute("aria-label", title);
         element.innerHTML = '<span class="user-location-pulse"></span><span class="user-location-pin"></span>';
 
         this.userMarker = new maplibregl.Marker({ element, anchor: "center", draggable: true })
@@ -528,6 +604,7 @@ export class MapView {
     }
 
     centerOn(location, zoom = MapConfig.initialZoom) {
+        const duration = this.shouldAnimate() ? 750 : 0;
         this.runWithoutMoveTrigger(() => {
             this.map.stop();
             this.map.flyTo({
@@ -536,9 +613,9 @@ export class MapView {
                 pitch: this.is3D ? MapConfig.defaultPitch : 0,
                 bearing: this.is3D ? MapConfig.defaultBearing : 0,
                 essential: true,
-                duration: 750
+                duration
             });
-        }, 1150);
+        }, duration > 0 ? 1150 : 120);
         this.invalidateSize();
     }
 
@@ -567,7 +644,12 @@ export class MapView {
 
         const element = document.createElement("div");
         element.className = "selection-pin-wrapper";
-        element.innerHTML = '<div class="selection-pin-badge">Local do consultório</div><div class="selection-pin-dot"></div>';
+        const badge = document.createElement("div");
+        badge.className = "selection-pin-badge";
+        badge.textContent = this.t("map.selectionBadge");
+        const dot = document.createElement("div");
+        dot.className = "selection-pin-dot";
+        element.append(badge, dot);
 
         this.selectionMarker = new maplibregl.Marker({ element, draggable: true, anchor: "bottom" })
             .setLngLat([coordinates.longitude, coordinates.latitude])
