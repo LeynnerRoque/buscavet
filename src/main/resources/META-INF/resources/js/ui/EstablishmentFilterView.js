@@ -1,3 +1,5 @@
+import { trapFocusInContainer } from "./FocusTrap.js";
+
 export const DEFAULT_FILTERS = Object.freeze({
     hours: "all",
     types: [],
@@ -10,16 +12,18 @@ export const DEFAULT_FILTERS = Object.freeze({
 });
 
 export class EstablishmentFilterView {
-    constructor({ panel, backdrop, openButton, badge, onApply }) {
+    constructor({ panel, backdrop, openButton, badge, onBeforeOpen, onApply }) {
         this.panel = panel;
         this.backdrop = backdrop;
         this.openButton = openButton;
         this.badge = badge;
+        this.onBeforeOpen = onBeforeOpen;
         this.onApply = onApply;
         this.form = panel.querySelector("#filters-form");
+        this.closeButton = panel.querySelector("#close-filters");
 
         openButton.addEventListener("click", () => this.toggle());
-        panel.querySelector("#close-filters").addEventListener("click", () => this.close());
+        this.closeButton.addEventListener("click", () => this.close());
         backdrop.addEventListener("click", () => this.close());
         panel.querySelector("#reset-filters").addEventListener("click", () => this.reset());
 
@@ -32,7 +36,13 @@ export class EstablishmentFilterView {
         });
 
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && this.isOpen()) this.close();
+            if (!this.isOpen()) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.close();
+                return;
+            }
+            trapFocusInContainer(event, this.panel);
         });
     }
 
@@ -46,17 +56,25 @@ export class EstablishmentFilterView {
     }
 
     open() {
+        this.onBeforeOpen?.();
         this.panel.classList.add("is-open");
         this.backdrop.classList.add("is-open");
         this.panel.setAttribute("aria-hidden", "false");
         this.openButton.setAttribute("aria-expanded", "true");
+        document.body.classList.add("drawer-open");
+        this.closeButton?.focus();
     }
 
-    close() {
+    close({ restoreFocus = true } = {}) {
+        if (!this.isOpen()) return;
         this.panel.classList.remove("is-open");
         this.backdrop.classList.remove("is-open");
         this.panel.setAttribute("aria-hidden", "true");
         this.openButton.setAttribute("aria-expanded", "false");
+        document.body.classList.remove("drawer-open");
+        if (restoreFocus) {
+            this.openButton?.focus();
+        }
     }
 
     readFilters() {
