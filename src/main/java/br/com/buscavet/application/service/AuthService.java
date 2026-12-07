@@ -15,12 +15,14 @@ import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotAuthorizedException;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
 @ApplicationScoped
+@Slf4j
 public class AuthService {
     private final VetAccountRepository accountRepository;
     private final VetProfileRepository profileRepository;
@@ -39,13 +41,16 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request == null || isBlank(request.email()) || isBlank(request.password()) || isBlank(request.fullName())) {
+            log.warn("Falha ao registrar nova conta: dados incompletos - {}", request);
             throw new BadRequestException("Nome completo, e-mail e senha são obrigatórios");
         }
         String normalizedEmail = normalizeEmail(request.email());
         if (request.password().length() < 6) {
+            log.warn("Falha ao registrar nova conta: senha muito curta - {}", normalizedEmail);
             throw new BadRequestException("A senha deve ter pelo menos 6 caracteres");
         }
         if (accountRepository.findByEmail(normalizedEmail).isPresent()) {
+            log.info("Falha ao registrar nova conta: e-mail já cadastrado - {}", normalizedEmail);
             throw new BadRequestException("Já existe uma conta cadastrada com este e-mail");
         }
 
@@ -53,11 +58,12 @@ public class AuthService {
                 null,
                 normalizedEmail,
                 request.fullName().trim(),
-                BcryptUtil.bcryptHash(request.password()),
+                BcryptUtil.bcryptHash(request.password().toCharArray()),
                 "EMAIL",
                 normalizedEmail,
                 Instant.now()
         ));
+        log.info("Nova conta registrada com sucesso para o e-mail: {}", saved);
         return buildAuthResponse(saved);
     }
 
@@ -70,9 +76,11 @@ public class AuthService {
         VetAccount account = accountRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new NotAuthorizedException("E-mail ou senha inválidos"));
 
-        if (account.passwordHash() == null || !BcryptUtil.matches(request.password(), account.passwordHash())) {
+        if (account.passwordHash() == null || !BcryptUtil.matches(request.password().toCharArray(), account.passwordHash())) {
+            log.warn("Falha de login para o e-mail: {}", normalizedEmail);
             throw new NotAuthorizedException("E-mail ou senha inválidos");
         }
+        log.info("Login bem-sucedido para o e-mail: {}", normalizedEmail);
         return buildAuthResponse(account);
     }
 

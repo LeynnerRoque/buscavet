@@ -1,24 +1,26 @@
 package br.com.buscavet.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public final class AuthDtos {
     private AuthDtos() {}
 
     public record RegisterRequest(
-            String fullName,
-            String email,
-            String password
+            @JsonProperty("fullName") String fullName,
+            @JsonProperty("email") String email,
+            @JsonProperty("password") String password
     ) {}
 
     public record LoginRequest(
-            String email,
-            String password
+            @JsonProperty("email") String email,
+            @JsonProperty("password") String password
     ) {}
 
     public record OidcLoginRequest(
-            String provider,
-            String email,
-            String fullName,
-            String subject
+            @JsonProperty("provider") String provider,
+            @JsonProperty("email") String email,
+            @JsonProperty("fullName") String fullName,
+            @JsonProperty("subject") String subject
     ) {}
 
     public record AuthUserResponse(
