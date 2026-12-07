@@ -46,3 +46,19 @@ nb-configuration.xml
 
 # Raw OpenStreetMap PBF extracts, Receita Federal ZIP dumps and intermediate raw data
 data/raw/
+
+# Python caches and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Heavy regenerable geo-calibration caches, snapshots and intermediate artifacts
+data/calibration/*.duckdb
+data/calibration/*.duckdb.wal
+data/calibration/*.idx
+data/calibration/buscavet_estabelecimentos_calibrated_candidates.csv
+data/calibration/audit_base.csv
+data/calibration/audit_viewer.html
+data/calibration/audit_layers/
+data/calibration/history/snapshots/
+data/calibration/logs/
