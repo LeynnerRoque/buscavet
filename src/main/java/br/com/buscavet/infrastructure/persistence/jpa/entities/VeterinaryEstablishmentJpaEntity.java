@@ -1,4 +1,4 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.entities;
 
 import br.com.buscavet.domain.model.EstablishmentType;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;

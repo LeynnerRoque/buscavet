@@ -1,8 +1,10 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.model.GeoBounds;
 import br.com.buscavet.domain.model.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
+import br.com.buscavet.infrastructure.persistence.jpa.mappers.VeterinaryEstablishmentMapper;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.VeterinaryEstablishmentJpaEntity;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Typed;

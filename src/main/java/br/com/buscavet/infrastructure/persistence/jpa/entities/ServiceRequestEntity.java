@@ -1,4 +1,4 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.entities;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

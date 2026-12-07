@@ -179,20 +179,37 @@ class VetHomeController {
     applyCoordinates(lat, lng) {
         this.pickMode = false;
         document.querySelector("#pick-map-location").classList.remove("is-active");
-        document.querySelector("#vet-latitude").value = Number(lat).toFixed(6);
-        document.querySelector("#vet-longitude").value = Number(lng).toFixed(6);
-        this.map.setSelectionLocation({ lat, lng });
+        const numLat = Number(lat);
+        const numLng = Number(lng);
+        if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
+        document.querySelector("#vet-latitude").value = numLat.toFixed(6);
+        document.querySelector("#vet-longitude").value = numLng.toFixed(6);
+        this.map.setSelectionLocation({ lat: numLat, lng: numLng });
     }
 
     async bootstrap() {
-        const meRes = await fetch("/api/auth/me", {
-            headers: authHeaders(),
-            credentials: "include"
-        });
-        if (!meRes.ok) {
+        let meRes;
+        try {
+            meRes = await fetch("/api/auth/me", {
+                headers: authHeaders(),
+                credentials: "include"
+            });
+        } catch (err) {
+            this.messageEl.textContent = "Não foi possível validar a sessão no momento. Tente atualizar a página.";
+            return;
+        }
+
+        if (meRes.status === 401 || meRes.status === 403) {
+            window.localStorage.removeItem(TOKEN_KEY);
             window.location.href = "/?authRequired=1";
             return;
         }
+
+        if (!meRes.ok) {
+            this.messageEl.textContent = "Erro ao carregar os dados da sessão. Tente novamente.";
+            return;
+        }
+
         const user = await meRes.json();
         document.querySelector("#vet-session-user").textContent = `${user.fullName} (${user.email})`;
         if (!document.querySelector("#vet-email").value) {
@@ -384,13 +401,15 @@ class VetHomeController {
             btn.addEventListener("click", async () => {
                 const reqId = btn.dataset.reqId;
                 const status = btn.dataset.status;
-                await fetch(`/api/vet-portal/me/service-requests/${reqId}/status`, {
+                const patchRes = await fetch(`/api/vet-portal/me/service-requests/${reqId}/status`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json", ...authHeaders() },
                     credentials: "include",
                     body: JSON.stringify({ status })
                 });
-                await this.loadRequests();
+                if (patchRes.ok) {
+                    await this.loadRequests();
+                }
             });
         });
     }

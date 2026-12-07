@@ -330,6 +330,11 @@ function initAuthModal() {
 
     let isLoginMode = false;
 
+    const getAuthHeaders = () => {
+        const token = window.localStorage.getItem(TOKEN_KEY);
+        return token ? { Authorization: `Bearer ${token}` } : {};
+    };
+
     const syncLabels = () => {
         titleEl.textContent = isLoginMode
             ? "Entre na sua conta profissional BuscaVet"
@@ -348,13 +353,11 @@ function initAuthModal() {
     const openModal = async () => {
         try {
             const me = await fetch("/api/auth/me", {
-                headers: window.localStorage.getItem(TOKEN_KEY)
-                    ? { Authorization: `Bearer ${window.localStorage.getItem(TOKEN_KEY)}` }
-                    : {},
+                headers: getAuthHeaders(),
                 credentials: "include"
             });
             if (me.ok) {
-                window.location.href = "/vet-home.html";
+                window.location.assign("/vet-home.html");
                 return;
             }
         } catch {
@@ -392,36 +395,54 @@ function initAuthModal() {
     modal?.querySelectorAll(".auth-provider-btn[data-provider]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const provider = btn.dataset.provider;
-            window.location.href = `/api/auth/oidc/${provider}/start`;
+            window.location.assign(`/api/auth/oidc/${provider}/start`);
         });
     });
 
     emailForm?.addEventListener("submit", async (e) => {
         e.preventDefault();
         msgEl.textContent = "";
-        const email = document.querySelector("#auth-email").value.trim();
-        const password = document.querySelector("#auth-password").value;
-        const fullName = document.querySelector("#auth-fullname").value.trim();
+        if (submitEmailBtn) submitEmailBtn.disabled = true;
 
-        const endpoint = isLoginMode ? "/api/auth/login" : "/api/auth/register";
-        const body = isLoginMode ? { email, password } : { fullName, email, password };
+        try {
+            const email = document.querySelector("#auth-email")?.value?.trim() || "";
+            const password = document.querySelector("#auth-password")?.value || "";
+            const fullName = document.querySelector("#auth-fullname")?.value?.trim() || "";
 
-        const res = await fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify(body)
-        });
+            const endpoint = isLoginMode ? "/api/auth/login" : "/api/auth/register";
+            const body = isLoginMode ? { email, password } : { fullName, email, password };
 
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            msgEl.textContent = data.message || "Falha na autenticação. Verifique os dados.";
-            return;
+            const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify(body)
+            });
+
+            const rawText = await res.text();
+            let data = {};
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = { message: rawText };
+                }
+            }
+
+            if (!res.ok) {
+                msgEl.textContent = data.message || data.error || `Falha na autenticação (HTTP ${res.status}).`;
+                return;
+            }
+
+            if (data.token) {
+                window.localStorage.setItem(TOKEN_KEY, data.token);
+            }
+            window.location.assign("/vet-home.html");
+        } catch (err) {
+            msgEl.textContent = "Erro de conexão ao autenticar. Tente novamente.";
+        } finally {
+            if (submitEmailBtn) submitEmailBtn.disabled = false;
         }
-        if (data.token) {
-            window.localStorage.setItem(TOKEN_KEY, data.token);
-        }
-        window.location.href = "/vet-home.html";
     });
 
     syncLabels();

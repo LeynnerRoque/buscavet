@@ -1,4 +1,4 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.model.DaySchedule;
 import br.com.buscavet.domain.model.ServiceRequestItem;
@@ -7,6 +7,9 @@ import br.com.buscavet.domain.model.VetProfile;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceRequestEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.VetAccountEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.VetProfileEntity;
 import io.quarkus.hibernate.orm.panache.PanacheRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -54,17 +57,22 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
 
     @Override
     public VetAccount save(VetAccount account) {
-        VetAccountEntity entity = account.id() != null
-                ? Optional.ofNullable(accountRepo.findById(account.id())).orElseGet(VetAccountEntity::new)
-                : new VetAccountEntity();
-        entity.email = account.email();
-        entity.fullName = account.fullName();
-        entity.passwordHash = account.passwordHash();
-        entity.provider = account.provider();
-        entity.providerSubject = account.providerSubject();
-        entity.createdAt = account.createdAt();
-        accountRepo.persist(entity);
-        return toAccount(entity);
+        try {
+            VetAccountEntity entity = account.id() != null
+                    ? Optional.ofNullable(accountRepo.findById(account.id())).orElseGet(VetAccountEntity::new)
+                    : new VetAccountEntity();
+            entity.email = account.email();
+            entity.fullName = account.fullName();
+            entity.passwordHash = account.passwordHash();
+            entity.provider = account.provider();
+            entity.providerSubject = account.providerSubject();
+            entity.createdAt = account.createdAt();
+            accountRepo.persist(entity);
+            accountRepo.flush();
+            return toAccount(entity);
+        } catch (Exception e) {
+            throw new IllegalStateException("Erro ao persistir VetAccount para email=" + account.email(), e);
+        }
     }
 
     @Override

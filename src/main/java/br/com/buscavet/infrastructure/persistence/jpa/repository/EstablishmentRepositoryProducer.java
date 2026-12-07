@@ -1,8 +1,7 @@
-package br.com.buscavet.infrastructure.persistence;
+package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
 import br.com.buscavet.infrastructure.persistence.csv.CsvVeterinaryEstablishmentRepository;
-import br.com.buscavet.infrastructure.persistence.jpa.JpaVeterinaryEstablishmentRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import org.eclipse.microprofile.config.inject.ConfigProperty;

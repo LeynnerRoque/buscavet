@@ -1,7 +1,7 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.mappers;
 
-import br.com.buscavet.domain.model.Specialty;
 import br.com.buscavet.domain.model.Vet;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.VetJpaEntity;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
