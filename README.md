@@ -96,3 +96,26 @@ O domínio e a camada de serviços não dependem do formato CSV nem de planilhas
 - **Receita Federal do Brasil:** Dados Abertos do CNPJ (uso público oficial — Decreto nº 8.777/2016).
 - **IBGE / IPEA (`geocodebr`):** Cadastro Nacional de Endereços para Fins Estatísticos (CNEFE 2022 — dados públicos oficiais).
 - Valores ausentes permanecem vazios/nulos e nunca são inventados; a precisão geográfica de cada registro é informada explicitamente na coluna `precisao_geografica`.
+
+## Módulo de Calibração Geográfica por Entrada Física
+
+O BuscaVet inclui um módulo conservador de calibração geográfica (`scripts/geo_calibration/`) que analisa evidências do OpenStreetMap Brasil (`entrance=*`, `barrier=*`, `building=*`, `highway=*` e relações) junto aos registros oficiais RFB/CNEFE para identificar a entrada física de acesso aos estabelecimentos sem sobrescrever as coordenadas originais.
+
+1. Executar simulação nacional (gera candidatos, base de auditoria, relatórios em `data/calibration/reports/` e visualizador cartográfico `data/calibration/audit_viewer.html`, sem alterar `data/national/buscavet_estabelecimentos.csv`):
+   ```sh
+   py -3.13 scripts/calibrate_entrances.py
+   ```
+2. Validar e publicar de forma controlada (com snapshot pré-publicação, histórico em JSONL e verificação SHA-256):
+   ```sh
+   py -3.13 scripts/publish_calibration.py publish --dry-run
+   py -3.13 scripts/publish_calibration.py publish
+   ```
+3. Aplicar revisões manuais exportadas da auditoria visual ou executar rollback integral:
+   ```sh
+   py -3.13 scripts/publish_calibration.py apply-review --decisions manual_review_decisions.json
+   py -3.13 scripts/publish_calibration.py rollback
+   ```
+4. Executar testes automatizados do módulo:
+   ```sh
+   py -3.13 -m pytest tests/test_geo_calibration.py -v
+   ```

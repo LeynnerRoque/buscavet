@@ -91,4 +91,29 @@ class CsvVeterinaryEstablishmentRepositoryTest {
         assertTrue(repo.countByState().getOrDefault("DF", 0L) > 0);
         assertTrue(repo.countByState().getOrDefault("PA", 0L) > 0);
     }
+
+    @Test
+    void usesActiveCalibratedCoordinatesWhenPublishedAndNeverLeaksUnpublishedCandidate(@TempDir Path tempDir) throws IOException {
+        String csv = """
+                id,id_interno,osm_id,osm_type,external_id,cnpj,nome,tipo,tipo_descricao,endereco,bairro,municipio,uf,regiao,cep,latitude,longitude,precisao_geografica,telefone,email,website,whatsapp,horarios,funcionamento_24h,atendimento_emergencia,animais_silvestres,animais_exoticos,cirurgias,internacao,especialidades,servicos,crmv,fonte,data_importacao,data_atualizacao,status_verificacao,possivel_duplicidade,uf_origem,campos_incompletos,latitude_original,longitude_original,latitude_calibrated,longitude_calibrated,latitude_active,longitude_active,geo_status,geo_confidence,geo_precision_level,geo_source,calibration_method,entry_type,entry_verified,distance_from_original_meters,calibrated_at
+                100000000002001,BV-N-2001,2001,way,osm:way:2001,,Clínica Entrada Publicada,CLINIC,Clínica veterinária,"Rua A, 100",Centro,Campinas,SP,Sudeste,13010-000,-22.9050000,-47.0600000,OSM_CENTROIDE,,,,,,,,,,,,,,,OpenStreetMap (Geofabrik Brasil — ODbL),2026-12-04T17:00:00Z,2026-12-04T17:00:00Z,OSM_COMPLETO,,OSM_TAG,,-22.9050000,-47.0600000,-22.9051200,-47.0600800,-22.9051200,-47.0600800,CONFIRMED_ENTRY,0.9300,BUILDING_ENTRANCE,OSM_BUILDING_ENTRANCE,OSM_BUILDING_VERTEX_ENTRANCE,MAIN_ENTRANCE,true,15.60,2026-12-07T10:00:00Z
+                100000000002002,BV-N-2002,2002,way,osm:way:2002,,Clínica Em Simulação,CLINIC,Clínica veterinária,"Rua B, 200",Centro,Campinas,SP,Sudeste,13010-000,-22.9060000,-47.0610000,ENDERECO_EXATO,,,,,,,,,,,,,,,Receita Federal (CNPJ 2026-11) + IBGE CNEFE,2026-12-04T17:00:00Z,2026-12-04T17:00:00Z,RFB_CNPJ_ATIVO,,RFB_CNPJ,,-22.9060000,-47.0610000,-22.9061500,-47.0610900,-22.9060000,-47.0610000,MANUAL_REVIEW,0.7000,BUILDING_ENTRANCE,OSM_BUILDING_ENTRANCE,AMBIGUOUS_MULTIPLE_ENTRANCES,UNIDENTIFIED_ENTRANCE,false,19.10,2026-12-07T10:00:00Z
+                """;
+        Path csvPath = tempDir.resolve("buscavet_calibrated.csv");
+        Files.writeString(csvPath, csv, StandardCharsets.UTF_8);
+
+        CsvVeterinaryEstablishmentRepository repo =
+                new CsvVeterinaryEstablishmentRepository(csvPath.toString(), true);
+        assertEquals(2, repo.reload());
+
+        VeterinaryEstablishment published = repo.findByInternalId("BV-N-2001").orElseThrow();
+        assertEquals(-22.90512, published.latitude(), 1e-6);
+        assertEquals(-47.06008, published.longitude(), 1e-6);
+        assertEquals("BUILDING_ENTRANCE", published.geoPrecision());
+
+        VeterinaryEstablishment simulated = repo.findByInternalId("BV-N-2002").orElseThrow();
+        assertEquals(-22.90600, simulated.latitude(), 1e-6);
+        assertEquals(-47.06100, simulated.longitude(), 1e-6);
+        assertEquals("ENDERECO_EXATO", simulated.geoPrecision());
+    }
 }
