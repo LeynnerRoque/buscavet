@@ -6,6 +6,7 @@ import { I18nService } from "./i18n/I18nService.js";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
+import { VetDrawerMenuView } from "./ui/VetDrawerMenuView.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SearchBarView } from "./ui/SearchBarView.js";
 import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
@@ -56,8 +57,6 @@ const map = new MapView(document.querySelector("#map"), {
             preferences.update({ mapView: mode });
         }
     }
-    onMapLocationSelected: () => {},
-    onViewportChanged: (bounds) => loadByViewport(bounds)
 });
 
 const profile = new VeterinarianProfileView(
@@ -374,16 +373,6 @@ async function locateAndLoad({ returningToUser = false } = {}) {
     locateButton.disabled = false;
 }
 
-settingsDrawer = new SettingsDrawerView({
-    root: document.querySelector("#settings-drawer"),
-    backdrop: document.querySelector("#settings-backdrop"),
-    preferences,
-    i18n,
-    onBeforeOpen: () => closeOtherDrawers(settingsDrawer),
-    onVisibilityChange: () => map.invalidateSize()
-});
-
-leftMenu = new LeftMenuDrawerView({
 function initAuthModal() {
     const modal = document.querySelector("#vet-auth-modal");
     const backdrop = document.querySelector("#auth-modal-backdrop");
@@ -508,7 +497,7 @@ function initAuthModal() {
                 window.localStorage.setItem(TOKEN_KEY, data.token);
             }
             window.location.assign("/vet-home.html");
-        } catch (err) {
+        } catch {
             msgEl.textContent = "Erro de conexão ao autenticar. Tente novamente.";
         } finally {
             if (submitEmailBtn) submitEmailBtn.disabled = false;
@@ -526,7 +515,16 @@ function initAuthModal() {
     }
 }
 
-new LeftMenuDrawerView({
+settingsDrawer = new SettingsDrawerView({
+    root: document.querySelector("#settings-drawer"),
+    backdrop: document.querySelector("#settings-backdrop"),
+    preferences,
+    i18n,
+    onBeforeOpen: () => closeOtherDrawers(settingsDrawer),
+    onVisibilityChange: () => map.invalidateSize()
+});
+
+leftMenu = new LeftMenuDrawerView({
     root: document.querySelector("#left-menu-drawer"),
     backdrop: document.querySelector("#left-drawer-backdrop"),
     openButton: document.querySelector("#open-left-menu"),
@@ -598,4 +596,6 @@ initAuthModal();
 locateButton.addEventListener("click", () => locateAndLoad({ returningToUser: true }));
 
 (async () => {
-    await i18n.init(preferences.get("language"));locateAndLoad();})();
+    await i18n.init(preferences.get("language"));
+    locateAndLoad();
+})();
