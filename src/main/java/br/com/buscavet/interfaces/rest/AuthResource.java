@@ -8,7 +8,9 @@ import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
 import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.SessionTokenService;
 import io.quarkus.oidc.OidcSession;
+import io.quarkus.oidc.Tenant;
 import io.quarkus.oidc.UserInfo;
+import io.quarkus.security.Authenticated;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -73,15 +75,34 @@ public class AuthResource {
     @GET
     @Path("/oidc/{provider}/start")
     public Response startOidcProvider(@PathParam("provider") String provider) {
-        return Response.seeOther(URI.create("/api/auth/oidc/" + provider + "/callback")).build();
+        String normalized = provider == null ? "" : provider.trim().toLowerCase();
+        if (!"google".equals(normalized) && !"microsoft".equals(normalized)) {
+            return Response.seeOther(URI.create("/?authError=unsupported_provider")).build();
+        }
+        return Response.seeOther(URI.create("/api/auth/oidc/" + normalized + "/callback")).build();
     }
 
     @GET
-    @Path("/oidc/{provider}/callback")
-    public Response oidcCallback(
-            @PathParam("provider") String provider,
-            UserInfo userInfo) {
+    @Path("/oidc/google/callback")
+    @Tenant("google")
+    @Authenticated
+    public Response googleCallback(UserInfo userInfo) {
+        return handleOidcUser("google", userInfo);
+    }
+
+    @GET
+    @Path("/oidc/microsoft/callback")
+    @Tenant("microsoft")
+    @Authenticated
+    public Response microsoftCallback(UserInfo userInfo) {
+        return handleOidcUser("microsoft", userInfo);
+    }
+
+    private Response handleOidcUser(String provider, UserInfo userInfo) {
         String email = userInfo != null ? userInfo.getEmail() : null;
+        if ((email == null || email.isBlank()) && userInfo != null) {
+            email = userInfo.getString("preferred_username");
+        }
         String name = userInfo != null ? userInfo.getName() : null;
         String subject = userInfo != null ? userInfo.getSubject() : null;
 
