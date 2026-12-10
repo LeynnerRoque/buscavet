@@ -1,15 +1,21 @@
 import { VeterinarianApiService } from "./services/VeterinarianApiService.js";
 import { EstablishmentApiService } from "./services/EstablishmentApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
+import { UserPreferencesService } from "./services/UserPreferencesService.js";
+import { I18nService } from "./i18n/I18nService.js";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SearchBarView } from "./ui/SearchBarView.js";
 import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
+import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
 const TOKEN_KEY = "buscavet:auth-token";
+
+const preferences = new UserPreferencesService();
+const i18n = new I18nService();
 
 const vetApi = new VeterinarianApiService();
 const establishmentApi = new EstablishmentApiService();
@@ -20,15 +26,36 @@ const resultsCaption = document.querySelector("#results-caption");
 const locateButton = document.querySelector("#locate-button");
 const searchInput = document.querySelector("#location-search");
 
+let leftMenu;
+let settingsDrawer;
+let filterDrawer;
+let vetDrawer;
 let activeAbortController = null;
 let pendingSyncTimer = null;
 let lastRenderedKey = null;
 let lastUserLocation = null;
 let navigationEpoch = 0;
+let lastStatusContext = null;
+
+function closeOtherDrawers(except = null) {
+    if (except !== leftMenu) leftMenu?.close({ restoreFocus: false });
+    if (except !== settingsDrawer) settingsDrawer?.close({ restoreFocus: false });
+    if (except !== filterDrawer) filterDrawer?.close({ restoreFocus: false });
+    if (except !== vetDrawer) vetDrawer?.close({ restoreFocus: false });
+}
 
 const map = new MapView(document.querySelector("#map"), {
+    preferences,
+    i18n,
     onEstablishmentSelected: (establishment) => selectEstablishment(establishment),
     onVeterinarianSelected: (id) => selectVeterinarian(id),
+    onMapLocationSelected: (location) => vetDrawer?.onMapLocationSelected(location),
+    onViewportChanged: (bounds) => loadByViewport(bounds),
+    onViewModeChanged: (mode) => {
+        if (preferences.get("rememberMapView")) {
+            preferences.update({ mapView: mode });
+        }
+    }
     onMapLocationSelected: () => {},
     onViewportChanged: (bounds) => loadByViewport(bounds)
 });
@@ -37,8 +64,40 @@ const profile = new VeterinarianProfileView(
     document.querySelector("#profile-panel"),
     document.querySelector("#profile-content"),
     () => store.setState({ selectedItem: null }),
-    () => map.invalidateSize()
+    () => map.invalidateSize(),
+    i18n
 );
+
+function renderResultsCaption(state) {
+    const total = state.establishments.length + state.veterinarians.length;
+    if (state.loading && total === 0) {
+        resultsCaption.textContent = i18n.t("hero.searching");
+        return;
+    }
+    const formatted = i18n.formatNumber(total);
+    resultsCaption.textContent = total === 1
+        ? i18n.t("hero.foundSingular", { count: formatted })
+        : i18n.t("hero.foundPlural", { count: formatted });
+}
+
+function updateStatusMessage(itemsCount, syncState, isFallbackLocation = false) {
+    lastStatusContext = { itemsCount, syncState, isFallbackLocation };
+    if (syncState === "pending") {
+        mapMessage.textContent = i18n.t("map.statusUpdating");
+        return;
+    }
+    if (syncState === "error") {
+        mapMessage.textContent = i18n.t("map.statusError");
+        return;
+    }
+    if (itemsCount === 0) {
+        mapMessage.textContent = i18n.t("map.statusEmpty");
+        return;
+    }
+    mapMessage.textContent = isFallbackLocation
+        ? i18n.t("map.statusFallback")
+        : i18n.t("map.statusShowing");
+}
 
 store.subscribe((state) => {
     const renderKey = `${state.establishments.length}:${state.establishments.map((e) => e.id).join(",")}|${state.veterinarians.map((v) => v.id).join(",")}|${state.selectedItem?.type ?? ""}:${state.selectedItem?.data?.id ?? ""}`;
@@ -48,17 +107,36 @@ store.subscribe((state) => {
     }
 
     profile.render(state.selectedItem);
-
-    const total = state.establishments.length + state.veterinarians.length;
-    if (state.loading && total === 0) {
-        resultsCaption.textContent = "Buscando estabelecimentos na região…";
-    } else {
-        resultsCaption.textContent = `${total} ${total === 1 ? "estabelecimento encontrado" : "estabelecimentos encontrados"} na região`;
-    }
+    renderResultsCaption(state);
 
     if (state.error) {
         mapMessage.textContent = state.error;
     }
+});
+
+preferences.subscribe((prefs, meta) => {
+    if (meta.changedKeys.includes("theme")) {
+        map.setTheme(meta.resolvedTheme);
+    }
+    if (meta.changedKeys.includes("mapView")) {
+        map.setViewMode(prefs.mapView, { fromUserToggle: false });
+    }
+    if (meta.changedKeys.includes("language")) {
+        i18n.setLanguage(prefs.language);
+    }
+});
+
+i18n.subscribe(() => {
+    renderResultsCaption(store.state);
+    if (lastStatusContext && !store.state.error) {
+        updateStatusMessage(
+            lastStatusContext.itemsCount,
+            lastStatusContext.syncState,
+            lastStatusContext.isFallbackLocation
+        );
+    }
+    profile.rerender();
+    map.refreshTranslations();
 });
 
 function nextRequestSignal() {
@@ -79,24 +157,6 @@ function scheduleSyncRefresh(refreshFn, attempt = 1) {
             scheduleSyncRefresh(refreshFn, attempt + 1);
         }
     }, delays[attempt - 1]);
-}
-
-function updateStatusMessage(itemsCount, syncState, isFallbackLocation = false) {
-    if (syncState === "pending") {
-        mapMessage.textContent = "Atualizando estabelecimentos da região…";
-        return;
-    }
-    if (syncState === "error") {
-        mapMessage.textContent = "Não foi possível atualizar os estabelecimentos no momento. O mapa segue disponível para navegação.";
-        return;
-    }
-    if (itemsCount === 0) {
-        mapMessage.textContent = "Nenhum estabelecimento encontrado nesta área. Tente ampliar a distância nos filtros ou navegar pelo mapa.";
-        return;
-    }
-    mapMessage.textContent = isFallbackLocation
-        ? "Não foi possível acessar sua localização. Exibindo a região de Campinas."
-        : "Mostrando estabelecimentos próximos à região visualizada.";
 }
 
 async function loadNearby(location, { isFallback = false } = {}) {
@@ -141,7 +201,7 @@ async function loadNearby(location, { isFallback = false } = {}) {
         store.setState({
             loading: false,
             syncState: "error",
-            error: "Não foi possível atualizar os estabelecimentos no momento."
+            error: i18n.t("map.statusFetchError")
         });
         return false;
     }
@@ -191,7 +251,7 @@ async function loadByViewport(bounds) {
         store.setState({
             loading: false,
             syncState: "error",
-            error: "Não foi possível atualizar os estabelecimentos nesta região."
+            error: i18n.t("map.statusViewportError")
         });
     }
 }
@@ -314,6 +374,16 @@ async function locateAndLoad({ returningToUser = false } = {}) {
     locateButton.disabled = false;
 }
 
+settingsDrawer = new SettingsDrawerView({
+    root: document.querySelector("#settings-drawer"),
+    backdrop: document.querySelector("#settings-backdrop"),
+    preferences,
+    i18n,
+    onBeforeOpen: () => closeOtherDrawers(settingsDrawer),
+    onVisibilityChange: () => map.invalidateSize()
+});
+
+leftMenu = new LeftMenuDrawerView({
 function initAuthModal() {
     const modal = document.querySelector("#vet-auth-modal");
     const backdrop = document.querySelector("#auth-modal-backdrop");
@@ -460,6 +530,9 @@ new LeftMenuDrawerView({
     root: document.querySelector("#left-menu-drawer"),
     backdrop: document.querySelector("#left-drawer-backdrop"),
     openButton: document.querySelector("#open-left-menu"),
+    i18n,
+    onBeforeOpen: () => closeOtherDrawers(leftMenu),
+    onOpenSettings: (trigger) => settingsDrawer.open(trigger),
     onAction: (action) => {
         if (action === "profile") {
             document.querySelector("#open-auth-modal")?.click();
@@ -470,11 +543,12 @@ new LeftMenuDrawerView({
     onVisibilityChange: () => map.invalidateSize()
 });
 
-new EstablishmentFilterView({
+filterDrawer = new EstablishmentFilterView({
     panel: document.querySelector("#filter-panel"),
     backdrop: document.querySelector("#filter-backdrop"),
     openButton: document.querySelector("#open-filters"),
     badge: document.querySelector("#filter-count-badge"),
+    onBeforeOpen: () => closeOtherDrawers(filterDrawer),
     onApply: (filters) => {
         const radiusChanged = filters.radiusKm !== store.state.filters.radiusKm;
         store.setState({ filters });
@@ -486,19 +560,42 @@ new EstablishmentFilterView({
     }
 });
 
+vetDrawer = new VetDrawerMenuView({
+    root: document.querySelector("#vet-drawer"),
+    backdrop: document.querySelector("#drawer-backdrop"),
+    openButton: document.querySelector("#open-drawer"),
+    api: vetApi,
+    map,
+    i18n,
+    onBeforeOpen: () => closeOtherDrawers(vetDrawer),
+    onCreated: async (created) => {
+        map.clearSelectionLocation();
+        map.centerOn({ latitude: created.latitude, longitude: created.longitude }, 15);
+        const existingVets = store.state.veterinarians.filter((v) => v.id !== created.id);
+        store.setState({
+            veterinarians: [...existingVets, created],
+            selectedItem: { type: "veterinarian", data: created }
+        });
+        mapMessage.textContent = i18n.t("map.vetCreated");
+    }
+});
+
 new SearchBarView({
     form: document.querySelector("#search-form"),
     input: document.querySelector("#location-search"),
     button: document.querySelector("#search-button"),
     status: mapMessage,
-    geocodingService: new GeocodingService(),
+    geocodingService: new GeocodingService(i18n),
+    i18n,
     onLocationFound: async (location) => {
         map.fitRadius(location, store.state.filters.radiusKm);
         const loaded = await loadNearby(location);
-        if (!loaded) throw new Error("Local encontrado, mas não foi possível carregar os estabelecimentos.");
+        if (!loaded) throw new Error(i18n.t("search.loadFailed"));
     }
 });
 
 initAuthModal();
 locateButton.addEventListener("click", () => locateAndLoad({ returningToUser: true }));
-locateAndLoad();
+
+(async () => {
+    await i18n.init(preferences.get("language"));locateAndLoad();})();

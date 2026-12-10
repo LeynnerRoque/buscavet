@@ -78,10 +78,31 @@ public final class CsvEstablishmentParser {
     }
 
     private static VeterinaryEstablishment mapRow(List<String> row, Map<String, Integer> columns) {
-        Double latitude = parseDouble(col(row, columns, "latitude"));
-        Double longitude = parseDouble(col(row, columns, "longitude"));
+        // Prioriza coordenadas ativas publicadas pela calibração geográfica (latitude_active/longitude_active),
+        // preservando compatibilidade integral com CSVs sem colunas de calibração.
+        Double latitudeActive = parseValidCoordinate(col(row, columns, "latitude_active"), -90.0, 90.0);
+        Double longitudeActive = parseValidCoordinate(col(row, columns, "longitude_active"), -180.0, 180.0);
+        Double latitude = (latitudeActive != null && longitudeActive != null)
+                ? latitudeActive
+                : parseValidCoordinate(col(row, columns, "latitude"), -90.0, 90.0);
+        Double longitude = (latitudeActive != null && longitudeActive != null)
+                ? longitudeActive
+                : parseValidCoordinate(col(row, columns, "longitude"), -180.0, 180.0);
         if (latitude == null || longitude == null) {
             return null;
+        }
+
+        String geoPrecision = col(row, columns, "precisao_geografica");
+        String calibratedPrecision = col(row, columns, "geo_precision_level");
+        if (calibratedPrecision != null && parseBoolean(col(row, columns, "entry_verified"))
+                && latitudeActive != null && longitudeActive != null) {
+            Double latOrig = parseValidCoordinate(col(row, columns, "latitude_original"), -90.0, 90.0);
+            Double lonOrig = parseValidCoordinate(col(row, columns, "longitude_original"), -180.0, 180.0);
+            boolean activeMoved = latOrig != null && lonOrig != null
+                    && (Math.abs(latitudeActive - latOrig) > 1e-7 || Math.abs(longitudeActive - lonOrig) > 1e-7);
+            if (activeMoved || geoPrecision == null) {
+                geoPrecision = calibratedPrecision;
+            }
         }
 
         Long id = parseLong(col(row, columns, "id"));
@@ -126,7 +147,7 @@ public final class CsvEstablishmentParser {
                 col(row, columns, "cep"),
                 latitude,
                 longitude,
-                col(row, columns, "precisao_geografica"),
+                geoPrecision,
                 col(row, columns, "telefone"),
                 col(row, columns, "email"),
                 col(row, columns, "whatsapp"),
@@ -219,6 +240,16 @@ public final class CsvEstablishmentParser {
         if (value == null) return null;
         double parsed = Double.parseDouble(value);
         return Double.isFinite(parsed) ? parsed : null;
+    }
+
+    private static Double parseValidCoordinate(String value, double min, double max) {
+        if (value == null) return null;
+        try {
+            double parsed = Double.parseDouble(value);
+            return (Double.isFinite(parsed) && parsed >= min && parsed <= max) ? parsed : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static boolean parseBoolean(String value) {

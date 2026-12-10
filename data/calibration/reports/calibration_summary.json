@@ -1,0 +1,89 @@
+{
+  "generated_at_utc": "2026-12-07T16:55:47Z",
+  "simulation_mode": true,
+  "active_base_modified": false,
+  "methodology_note": "Os estados refletem exclusivamente o nível de evidência cartográfica e cadastral disponível (OSM ODbL 1.0 + RFB CNPJ + IBGE CNEFE 2022). Nenhuma taxa de precisão geográfica de campo é declarada sem validação de campo ou referência independente.",
+  "license_attribution": "OpenStreetMap © contribuidores do OpenStreetMap (ODbL 1.0); Dados Abertos CNPJ — Receita Federal do Brasil; IBGE CNEFE 2022.",
+  "config": {
+    "search_radius_m": 90.0,
+    "max_confirmed_displacement_m": 55.0,
+    "max_estimated_displacement_m": 85.0,
+    "road_proximity_threshold_m": 25.0,
+    "confirmed_min_confidence": 0.85,
+    "estimated_min_confidence": 0.62,
+    "report_displacement_thresholds_m": [
+      10.0,
+      25.0,
+      50.0,
+      100.0
+    ]
+  },
+  "osm_evidence_extraction": {
+    "pbf_path": "D:\\Buscavet\\buscavet-main\\buscavet-main\\data\\raw\\brazil-latest.osm.pbf",
+    "pbf_size_bytes": 2110317502,
+    "pbf_mtime": 1796406246,
+    "extraction_engine": "pyosmium_id_tracker_cpp",
+    "establishment_count": 48276,
+    "roi_cells": 227434,
+    "scanned_tagged_nodes": 460004,
+    "matched_ways": 78666,
+    "matched_relations": 60,
+    "extracted_entrances": 67418,
+    "extracted_buildings": 9184,
+    "extracted_roads": 92432,
+    "extracted_vet_nodes": 1076,
+    "extracted_relation_links": 27,
+    "extraction_seconds": 282.26
+  },
+  "national": {
+    "total_establishments": 48276,
+    "confirmed_entry": 189,
+    "estimated_entry": 51,
+    "address_location": 27306,
+    "original_location": 20639,
+    "manual_review": 91,
+    "candidates_with_calibrated_coord": 331,
+    "road_connected_candidates": 110,
+    "rejected_neighbor_candidates_total": 5746,
+    "mean_displacement_meters": 34.71,
+    "median_displacement_meters": 17.97,
+    "max_displacement_meters": 186.31,
+    "displacements_above_thresholds": {
+      "above_10m": 258,
+      "above_25m": 144,
+      "above_50m": 67,
+      "above_100m": 26
+    },
+    "by_source": {
+      "IBGE_CNEFE_2022": 26998,
+      "OSM_ADDRESS_NODE": 308,
+      "OSM_BUILDING_ENTRANCE": 102,
+      "OSM_ENTRANCE_NODE": 207,
+      "OSM_ORIGINAL": 1157,
+      "OSM_PROPERTY_ACCESS": 22,
+      "RFB_CNEFE_ORIGINAL": 19482
+    },
+    "by_entry_type": {
+      "MAIN_ENTRANCE": 91,
+      "NONE": 47945,
+      "PEDESTRIAN_ACCESS": 2,
+      "SECONDARY_ENTRANCE": 1,
+      "UNIDENTIFIED_ENTRANCE": 221,
+      "VEHICLE_ACCESS": 16
+    },
+    "by_precision_level": {
+      "ADDRESS_APPROXIMATE": 12740,
+      "ADDRESS_EXACT": 27306,
+      "BUILDING_ENTRANCE": 141,
+      "ENTRANCE_EXACT": 172,
+      "MUNICIPALITY_LEVEL": 342,
+      "NEIGHBORHOOD_LEVEL": 599,
+      "OSM_POINT_UNVERIFIED": 1157,
+      "POSTCODE_LEVEL": 3964,
+      "PROPERTY_ACCESS": 18,
+      "STREET_LEVEL": 1837
+    }
+  },
+  "uf_count": 28,
+  "municipality_count": 3463
+}
