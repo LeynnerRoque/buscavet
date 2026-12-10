@@ -13,6 +13,7 @@ import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
+const TOKEN_KEY = "buscavet:auth-token";
 
 const preferences = new UserPreferencesService();
 const i18n = new I18nService();
@@ -372,6 +373,148 @@ async function locateAndLoad({ returningToUser = false } = {}) {
     locateButton.disabled = false;
 }
 
+function initAuthModal() {
+    const modal = document.querySelector("#vet-auth-modal");
+    const backdrop = document.querySelector("#auth-modal-backdrop");
+    const openBtn = document.querySelector("#open-auth-modal");
+    const closeBtn = document.querySelector("#close-auth-modal");
+    const toggleModeBtn = document.querySelector("#toggle-auth-mode");
+    const titleEl = document.querySelector("#auth-modal-title");
+    const switchPrefixEl = document.querySelector("#auth-switch-prefix");
+    const openEmailBtn = document.querySelector("#open-email-auth-form");
+    const emailForm = document.querySelector("#email-auth-form");
+    const nameGroup = document.querySelector("#email-name-group");
+    const submitEmailBtn = document.querySelector("#submit-email-auth");
+    const msgEl = document.querySelector("#auth-modal-message");
+
+    let isLoginMode = false;
+
+    const getAuthHeaders = () => {
+        const token = window.localStorage.getItem(TOKEN_KEY);
+        return token ? { Authorization: `Bearer ${token}` } : {};
+    };
+
+    const syncLabels = () => {
+        titleEl.textContent = isLoginMode
+            ? "Entre na sua conta profissional BuscaVet"
+            : "Crie sua conta profissional no BuscaVet";
+        switchPrefixEl.textContent = isLoginMode ? "Ainda não tem uma conta?" : "Já tem uma conta?";
+        toggleModeBtn.textContent = isLoginMode ? "Cadastre-se" : "Entrar";
+        nameGroup.hidden = isLoginMode;
+        submitEmailBtn.textContent = isLoginMode ? "Entrar e ir para Vet Home" : "Criar conta e ir para Vet Home";
+
+        const verb = isLoginMode ? "Entrar com" : "Continuar com";
+        modal.querySelector('[data-provider-label="google"]').textContent = `${verb} Google`;
+        modal.querySelector('[data-provider-label="microsoft"]').textContent = `${verb} Microsoft`;
+        modal.querySelector('[data-provider-label="email"]').textContent = `${verb} e-mail`;
+    };
+
+    const openModal = async () => {
+        try {
+            const me = await fetch("/api/auth/me", {
+                headers: getAuthHeaders(),
+                credentials: "include"
+            });
+            if (me.ok) {
+                window.location.assign("/vet-home.html");
+                return;
+            }
+        } catch {
+            // Opens modal if unauthenticated
+        }
+        msgEl.textContent = "";
+        modal.hidden = false;
+        backdrop.hidden = false;
+        document.body.classList.add("drawer-open");
+    };
+
+    const closeModal = () => {
+        modal.hidden = true;
+        backdrop.hidden = true;
+        document.body.classList.remove("drawer-open");
+    };
+
+    openBtn?.addEventListener("click", openModal);
+    closeBtn?.addEventListener("click", closeModal);
+    backdrop?.addEventListener("click", closeModal);
+
+    toggleModeBtn?.addEventListener("click", () => {
+        isLoginMode = !isLoginMode;
+        msgEl.textContent = "";
+        syncLabels();
+    });
+
+    openEmailBtn?.addEventListener("click", () => {
+        emailForm.hidden = !emailForm.hidden;
+        if (!emailForm.hidden) {
+            document.querySelector("#auth-email")?.focus();
+        }
+    });
+
+    modal?.querySelectorAll(".auth-provider-btn[data-provider]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const provider = btn.dataset.provider;
+            window.location.assign(`/api/auth/oidc/${provider}/start`);
+        });
+    });
+
+    emailForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        msgEl.textContent = "";
+        if (submitEmailBtn) submitEmailBtn.disabled = true;
+
+        try {
+            const email = document.querySelector("#auth-email")?.value?.trim() || "";
+            const password = document.querySelector("#auth-password")?.value || "";
+            const fullName = document.querySelector("#auth-fullname")?.value?.trim() || "";
+
+            const endpoint = isLoginMode ? "/api/auth/login" : "/api/auth/register";
+            const body = isLoginMode ? { email, password } : { fullName, email, password };
+
+            const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify(body)
+            });
+
+            const rawText = await res.text();
+            let data = {};
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = { message: rawText };
+                }
+            }
+
+            if (!res.ok) {
+                msgEl.textContent = data.message || data.error || `Falha na autenticação (HTTP ${res.status}).`;
+                return;
+            }
+
+            if (data.token) {
+                window.localStorage.setItem(TOKEN_KEY, data.token);
+            }
+            window.location.assign("/vet-home.html");
+        } catch {
+            msgEl.textContent = "Erro de conexão ao autenticar. Tente novamente.";
+        } finally {
+            if (submitEmailBtn) submitEmailBtn.disabled = false;
+        }
+    });
+
+    syncLabels();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("authRequired") === "1" || params.get("authError")) {
+        if (params.get("authError")) {
+            msgEl.textContent = "Não foi possível concluir o login social. Tente novamente ou use e-mail e senha.";
+        }
+        openModal();
+    }
+}
+
 settingsDrawer = new SettingsDrawerView({
     root: document.querySelector("#settings-drawer"),
     backdrop: document.querySelector("#settings-backdrop"),
@@ -388,6 +531,13 @@ leftMenu = new LeftMenuDrawerView({
     i18n,
     onBeforeOpen: () => closeOtherDrawers(leftMenu),
     onOpenSettings: (trigger) => settingsDrawer.open(trigger),
+    onAction: (action) => {
+        if (action === "profile") {
+            document.querySelector("#open-auth-modal")?.click();
+            return true;
+        }
+        return false;
+    },
     onVisibilityChange: () => map.invalidateSize()
 });
 
@@ -442,6 +592,7 @@ new SearchBarView({
     }
 });
 
+initAuthModal();
 locateButton.addEventListener("click", () => locateAndLoad({ returningToUser: true }));
 
 (async () => {

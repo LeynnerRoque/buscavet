@@ -20,21 +20,21 @@ export class VetDrawerMenuView {
         this.specialtiesLoaded = false;
         this.waitingForLocation = false;
 
-        openButton.addEventListener("click", () => this.open());
-        root.querySelector("#close-drawer").addEventListener("click", () => this.close());
-        backdrop.addEventListener("click", () => this.close());
-        root.querySelector("#use-map-center").addEventListener("click", () => {
+        this.openButton?.addEventListener("click", () => this.open(this.openButton));
+        root.querySelector("#close-drawer")?.addEventListener("click", () => this.close());
+        backdrop?.addEventListener("click", () => this.close());
+        root.querySelector("#use-map-center")?.addEventListener("click", () => {
             this.updateCoordinates(map.getCenterCoordinates());
             this.setMessage(this.t("vetForm.coordsUpdated"), false);
         });
-        this.pickButton.addEventListener("click", () => {
+        this.pickButton?.addEventListener("click", () => {
             this.waitingForLocation = true;
             map.setPickMode(true);
             this.pickButton.classList.add("is-active");
             this.setMessage(this.t("vetForm.pickPrompt"), false);
             this.close({ preservePickMode: true, restoreFocus: false });
         });
-        this.form.addEventListener("submit", (event) => this.submit(event));
+        this.form?.addEventListener("submit", (event) => this.submit(event));
         document.addEventListener("keydown", (event) => {
             if (!this.isOpen()) return;
             if (event.key === "Escape") {
@@ -50,35 +50,36 @@ export class VetDrawerMenuView {
         return this.i18n ? this.i18n.t(key) : key;
     }
 
-    async open() {
+    async open(trigger = this.openButton) {
+        this.lastTrigger = trigger ?? this.openButton ?? null;
         this.onBeforeOpen?.();
         this.waitingForLocation = false;
         this.map.setPickMode(false);
         this.root.classList.add("is-open");
-        this.backdrop.classList.add("is-open");
+        this.backdrop?.classList.add("is-open");
         this.root.setAttribute("aria-hidden", "false");
-        this.openButton.setAttribute("aria-expanded", "true");
+        this.openButton?.setAttribute("aria-expanded", "true");
         document.body.classList.add("drawer-open");
         this.updateCoordinates(this.map.getCenterCoordinates());
         if (!this.specialtiesLoaded) await this.loadSpecialties();
-        this.root.querySelector("#vet-name").focus();
+        this.root.querySelector("#vet-name")?.focus();
     }
 
     close({ preservePickMode = false, restoreFocus = true } = {}) {
         if (!this.isOpen()) return;
         this.root.classList.remove("is-open");
-        this.backdrop.classList.remove("is-open");
+        this.backdrop?.classList.remove("is-open");
         this.root.setAttribute("aria-hidden", "true");
-        this.openButton.setAttribute("aria-expanded", "false");
+        this.openButton?.setAttribute("aria-expanded", "false");
         document.body.classList.remove("drawer-open");
         if (!preservePickMode) {
             this.waitingForLocation = false;
             this.map.setPickMode(false);
         }
-        this.pickButton.classList.remove("is-active");
+        this.pickButton?.classList.remove("is-active");
         this.map.invalidateSize();
-        if (restoreFocus) {
-            this.openButton?.focus();
+        if (restoreFocus && this.lastTrigger) {
+            this.lastTrigger.focus();
         }
     }
 
@@ -87,9 +88,9 @@ export class VetDrawerMenuView {
     }
 
     updateCoordinates(location) {
-        this.latitude.value = location.latitude.toFixed(6);
-        this.longitude.value = location.longitude.toFixed(6);
-        this.pickButton.classList.remove("is-active");
+        if (this.latitude) this.latitude.value = location.latitude.toFixed(6);
+        if (this.longitude) this.longitude.value = location.longitude.toFixed(6);
+        this.pickButton?.classList.remove("is-active");
     }
 
     onMapLocationSelected(location) {
@@ -156,6 +157,7 @@ export class VetDrawerMenuView {
     }
 
     setMessage(message, isError = true) {
+        if (!this.message) return;
         this.message.textContent = message;
         this.message.classList.toggle("is-success", !isError);
     }
