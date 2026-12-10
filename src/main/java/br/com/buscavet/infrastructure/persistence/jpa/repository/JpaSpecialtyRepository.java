@@ -1,7 +1,9 @@
-package br.com.buscavet.infrastructure.persistence.jpa;
+package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.model.Specialty;
 import br.com.buscavet.domain.repository.SpecialtyRepository;
+import br.com.buscavet.infrastructure.persistence.jpa.mappers.SpecialtyMapper;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.SpecialtyJpaEntity;
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

@@ -70,6 +70,9 @@
     <p class="topbar-note" data-i18n="app.tagline">Buscavet - seu serviço de busca inteligente para profissionais de Veterinária</p>
     <button class="menu-button" id="open-drawer" type="button" aria-controls="vet-drawer" aria-expanded="false">
         <span aria-hidden="true">＋</span> <span data-i18n="app.registerVet">Cadastrar veterinário</span>
+    <p class="topbar-note">Buscavet - seu serviço de busca inteligente para profissionais de Veterinária</p>
+    <button class="menu-button" id="open-auth-modal" type="button" aria-haspopup="dialog" aria-controls="vet-auth-modal">
+        <span aria-hidden="true">＋</span> Cadastra-se
     </button>
 </header>
 
@@ -137,6 +140,9 @@
             <span class="left-menu-icon" aria-hidden="true">👤</span>
             <span data-i18n="menu.profile">Criar perfil</span>
             <small class="menu-badge" data-i18n="menu.comingSoon">Em breve</small>
+            <span>👤</span>
+            <span>Portal do Veterinário</span>
+            <small class="menu-badge">Vet Home</small>
         </button>
         <button class="left-menu-item" type="button" data-menu-action="help">
             <span class="left-menu-icon" aria-hidden="true">?</span>
@@ -257,9 +263,44 @@
 
         <label for="vet-phone" data-i18n="vetForm.phone">Telefone</label>
         <input id="vet-phone" name="telefone" type="tel" maxlength="50" autocomplete="tel" placeholder="Ex.: (19) 99999-0000" data-i18n-placeholder="vetForm.phonePlaceholder">
+<!-- Modal de Cadastro / Login do Veterinário -->
+<div class="auth-modal-backdrop" id="auth-modal-backdrop" hidden></div>
+<section class="auth-modal" id="vet-auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <button class="close-button" id="close-auth-modal" type="button" aria-label="Fechar janela de acesso">×</button>
+    <p class="eyebrow">PORTAL DO VETERINÁRIO</p>
+    <h2 id="auth-modal-title">Crie sua conta profissional no BuscaVet</h2>
+    <p class="auth-switch-row">
+        <span id="auth-switch-prefix">Já tem uma conta?</span>
+        <button type="button" class="auth-link-button" id="toggle-auth-mode">Entrar</button>
+    </p>
+
+    <div class="auth-providers">
+        <button type="button" class="auth-provider-btn is-google" data-provider="google">
+            <span class="provider-badge">G</span>
+            <span data-provider-label="google">Continuar com Google</span>
+        </button>
+        <button type="button" class="auth-provider-btn" data-provider="microsoft">
+            <span class="provider-badge">⊞</span>
+            <span data-provider-label="microsoft">Continuar com Microsoft</span>
+        </button>
+        <button type="button" class="auth-provider-btn" id="open-email-auth-form" type="button">
+            <span class="provider-badge">✉</span>
+            <span data-provider-label="email">Continuar com e-mail</span>
+        </button>
+    </div>
+
+    <form class="auth-email-form" id="email-auth-form" hidden>
+        <div id="email-name-group">
+            <label for="auth-fullname">Nome completo</label>
+            <input id="auth-fullname" name="fullName" type="text" maxlength="180" placeholder="Digite seu nome aqui">
+        </div>
+        <label for="auth-email">E-mail</label>
+        <input id="auth-email" name="email" type="email" required maxlength="180" placeholder="veterinario@clinica.com.br">
 
         <label for="vet-city" data-i18n="vetForm.city">Cidade</label>
         <input id="vet-city" name="cidade" required maxlength="120" autocomplete="address-level2" placeholder="Ex.: São Paulo" data-i18n-placeholder="vetForm.cityPlaceholder">
+        <label for="auth-password">Senha</label>
+        <input id="auth-password" name="password" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres">
 
         <fieldset class="specialty-fieldset">
             <legend data-i18n="vetForm.specialties">Especialidades</legend>
@@ -280,7 +321,13 @@
         </div>
         <p class="drawer-message" id="drawer-message" role="status" aria-live="polite"></p>
         <button class="submit-button" id="submit-vet" type="submit" data-i18n="vetForm.submit">Cadastrar no mapa</button>
+        <p class="drawer-message" id="auth-modal-message" role="status" aria-live="polite"></p>
+        <button type="submit" class="submit-button" id="submit-email-auth">Criar conta e ir para Vet Home</button>
     </form>
-</aside>
+
+    <p class="auth-legal">
+        Ao continuar, você acessa a <strong>Vet Home</strong> para gerenciar seu perfil, convênios, horários e solicitações de atendimento.
+    </p>
+</section>
 </body>
 </html>

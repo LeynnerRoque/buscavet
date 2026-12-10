@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8f4">
+    <title>Vet Home — BuscaVet</title>
+    <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
+    <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://tiles.openfreemap.org">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
+    <link rel="stylesheet" href="/css/styles.css">
+    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
+    <script type="module" src="/js/vet-home.js"></script>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-left">
+        <a class="brand" href="/" aria-label="BuscaVet, início">
+            <img class="brand-logo"
+                 src="/assets/images/logo-buscavet.png"
+                 srcset="/assets/images/logo-buscavet.png 1x, /assets/images/logo-buscavet-hd.png 2x"
+                 alt="BuscaVet"
+                 width="145"
+                 height="40">
+        </a>
+    </div>
+    <p class="topbar-note" id="vet-session-user">Vet Home • Gerenciamento do Profissional</p>
+    <div class="topbar-actions">
+        <a class="location-button" href="/">Ver mapa público</a>
+        <button class="menu-button" id="logout-button" type="button">Sair</button>
+    </div>
+</header>
+
+<main class="vet-home-shell">
+    <section class="vet-home-header">
+        <div>
+            <p class="eyebrow">VET MANAGER</p>
+            <h1>Home do <span>Veterinário</span></h1>
+            <p class="map-caption">Gerencie seu cadastro, disponibilidade, convênios, atendimento domiciliar e chamados recebidos.</p>
+        </div>
+        <div class="vet-metrics-strip" id="vet-metrics-strip">
+            <div class="metric-card">
+                <span class="metric-label">Chamados recebidos</span>
+                <strong class="metric-value" id="metric-requests-total">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Pendentes</span>
+                <strong class="metric-value" id="metric-requests-pending">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Aceitos / Concluídos</span>
+                <strong class="metric-value" id="metric-requests-accepted">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Ganhos estimados</span>
+                <strong class="metric-value" id="metric-earnings-estimate">R$ 0,00</strong>
+            </div>
+        </div>
+    </section>
+
+    <nav class="vet-tabs" aria-label="Seções da Home do Veterinário">
+        <button type="button" class="vet-tab is-active" data-tab="profile">Meu Perfil &amp; Atendimento</button>
+        <button type="button" class="vet-tab" data-tab="requests">Solicitações de Atendimento <span class="filter-count-badge" id="requests-badge">0</span></button>
+        <button type="button" class="vet-tab" data-tab="manager">Métricas &amp; Ganhos</button>
+    </nav>
+
+    <!-- Aba 1: Perfil e Configurações de Atendimento -->
+    <section class="vet-panel is-active" id="tab-profile">
+        <div class="vet-home-grid">
+            <form class="vet-form vet-home-form" id="vet-profile-form">
+                <div class="section-row">
+                    <h2>Dados do perfil veterinário</h2>
+                    <button type="button" class="danger-button" id="delete-profile-btn" hidden>Excluir perfil</button>
+                </div>
+
+                <label for="vet-name">Nome completo</label>
+                <input id="vet-name" name="nome" required maxlength="160" placeholder="Ex.: Dra. Ana Martins">
+
+                <label for="vet-crmv">CRMV</label>
+                <input id="vet-crmv" name="crmv" required maxlength="80" placeholder="Ex.: CRMV-SP 12345">
+
+                <label for="vet-email">E-mail de contato</label>
+                <input id="vet-email" name="email" type="email" required maxlength="160" placeholder="nome@clinica.com.br">
+
+                <label for="vet-phone">Telefone / WhatsApp</label>
+                <input id="vet-phone" name="telefone" type="tel" maxlength="50" placeholder="Ex.: (11) 99999-0000">
+
+                <label for="vet-city">Cidade</label>
+                <input id="vet-city" name="cidade" required maxlength="120" placeholder="Ex.: São Paulo">
+
+                <fieldset class="specialty-fieldset">
+                    <legend>Especialidades</legend>
+                    <div class="specialty-options" id="specialty-options"></div>
+                </fieldset>
+
+                <fieldset class="specialty-fieldset">
+                    <legend>Convênio médico veterinário</legend>
+                    <div class="specialty-options">
+                        <label class="specialty-option">
+                            <input type="radio" name="acceptsInsurance" value="false" checked>
+                            <span>Não aceita convênio</span>
+                        </label>
+                        <label class="specialty-option">
+                            <input type="radio" name="acceptsInsurance" value="true">
+                            <span>Aceita convênio</span>
+                        </label>
+                    </div>
+                    <div class="insurance-box" id="insurance-box" hidden>
+                        <label for="insurance-input">Qual convênio você atende?</label>
+                        <div class="insurance-add-row">
+                            <input id="insurance-input" type="text" maxlength="100" placeholder="Ex.: Petlove Saúde, Porto Seguro Pet">
+                            <button type="button" class="text-button" id="add-insurance-btn">Adicionar</button>
+                        </div>
+                        <div class="specialty-list" id="insurance-tags"></div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="specialty-fieldset">
+                    <legend>Atendimento a domicílio</legend>
+                    <div class="specialty-options">
+                        <label class="specialty-option">
+                            <input type="radio" name="homeService" value="false" checked>
+                            <span>Somente clínica / consultório</span>
+                        </label>
+                        <label class="specialty-option">
+                            <input type="radio" name="homeService" value="true">
+                            <span>Atende a domicílio</span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="specialty-fieldset">
+                    <legend>Horário de atendimento</legend>
+                    <div class="specialty-options">
+                        <label class="specialty-option">
+                            <input type="radio" name="scheduleMode" value="24h">
+                            <span>Atende 24 horas</span>
+                        </label>
+                        <label class="specialty-option">
+                            <input type="radio" name="scheduleMode" value="custom" checked>
+                            <span>Período de horas por dia (Seg a Dom)</span>
+                        </label>
+                    </div>
+
+                    <div class="weekly-schedule-grid" id="weekly-schedule-grid"></div>
+                </fieldset>
+
+                <div class="coordinate-heading">
+                    <div>
+                        <label>Localização base no mapa</label>
+                        <p class="form-hint">Clique no mapa ao lado, arraste o pino ou use o centro.</p>
+                    </div>
+                    <button class="text-button" id="use-map-center" type="button">Usar centro</button>
+                </div>
+                <button class="pick-location-button" id="pick-map-location" type="button">＋ Escolher ponto no mapa</button>
+                <div class="coordinate-grid">
+                    <label>Latitude<input id="vet-latitude" name="latitude" type="number" step="any" readonly required></label>
+                    <label>Longitude<input id="vet-longitude" name="longitude" type="number" step="any" readonly required></label>
+                </div>
+
+                <p class="drawer-message" id="vet-home-message" role="status" aria-live="polite"></p>
+                <button class="submit-button" id="save-vet-profile" type="submit">Salvar perfil</button>
+            </form>
+
+            <aside class="vet-map-aside">
+                <div class="map-frame vet-home-map-frame">
+                    <div id="vet-home-map" role="application" aria-label="Mapa para definir localização do veterinário"></div>
+                </div>
+                <p class="map-message">A localização salva define onde seu perfil aparece no mapa público do BuscaVet.</p>
+            </aside>
+        </div>
+    </section>
+
+    <!-- Aba 2: Solicitações de Atendimento -->
+    <section class="vet-panel" id="tab-requests" hidden>
+        <div class="section-row">
+            <h2>Solicitações de atendimento pelo app</h2>
+            <button type="button" class="text-button" id="refresh-requests-btn">Atualizar chamados</button>
+        </div>
+        <div class="requests-list" id="requests-list">
+            <p class="map-caption">Nenhuma solicitação encontrada ainda.</p>
+        </div>
+    </section>
+
+    <!-- Aba 3: Account Manager (Métricas e Ganhos) -->
+    <section class="vet-panel" id="tab-manager" hidden>
+        <h2>Account Manager — Métricas e Ganhos</h2>
+        <p class="map-caption">Resumo operacional do seu perfil profissional (pronto para evoluir com relatórios e repasses).</p>
+        <div class="manager-cards">
+            <div class="manager-box">
+                <h3>Taxa de conversão de chamados</h3>
+                <p id="manager-conversion">0%</p>
+            </div>
+            <div class="manager-box">
+                <h3>Atendimentos concluídos</h3>
+                <p id="manager-completed">0</p>
+            </div>
+            <div class="manager-box">
+                <h3>Ganhos acumulados (estimativa)</h3>
+                <p id="manager-earnings">R$ 0,00</p>
+            </div>
+        </div>
+    </section>
+</main>
+</body>
+</html>
