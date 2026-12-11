@@ -5,6 +5,13 @@
 -- Esta migração NUNCA exclui dados automaticamente.
 -- ============================================================================
 
+-- Garante tabelas/colunas introduzidas no hardening mesmo quando V1 foi pulada via baseline-version=1
+CREATE TABLE IF NOT EXISTS revoked_session_tokens (
+    jti VARCHAR(64) PRIMARY KEY,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
 -- Garante coluna owner_account_id em bancos legados criados antes do hardening (BV-SEC-004)
 ALTER TABLE vets ADD COLUMN IF NOT EXISTS owner_account_id BIGINT;
 
