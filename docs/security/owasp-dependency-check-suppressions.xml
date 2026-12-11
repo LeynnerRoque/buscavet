@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+    <!--
+      Supressões de falsos positivos do OWASP Dependency-Check do BuscaVet.
+      Regra de governança: NENHUMA supressão ampla é permitida.
+      Toda entrada futura deve conter CVE específico, justificativa técnica verificada,
+      responsável pela aprovação e atributo `until="YYYY-MM-DD"` (máximo 90 dias).
+    -->
+</suppressions>
