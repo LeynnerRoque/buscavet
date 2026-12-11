@@ -124,33 +124,60 @@ Ver lista completa e validável em [`PRODUCTION_ENVIRONMENT_CHECKLIST.md`](./PRO
 
 ---
 
-## 6 e 7. Testes Executados e Resultados Reais
+## 6 e 7. Testes Executados e Resultados Reais (Local + GitHub Actions CI)
 
+### A. Validação Remota no GitHub Actions — Branch `fix/security-production-readiness`
+**Execução final aprovada:** Run [`48829979821`](https://github.com/LeynnerRoque/buscavet/actions/runs/48829979821) (commit `55ae544`, `conclusion=success`)
+
+| Job / Verificação | Job ID (GitHub Actions) | Resultado Real | Evidência / Observação |
+| :--- | :--- | :---: | :--- |
+| **Build, Java/Quarkus (`./mvnw clean verify -B`)** | `150141435383` (step 04) | **SUCCESS** | Todos os **45/45 testes** executados no Ubuntu com Docker ativo (incluindo **PostgreSQL 16 Testcontainers** + **Redis 7 Testcontainers** + Flyway V1/V2 + Hibernate `validate`) |
+| **Testes Python (`pytest tests/test_geo_calibration.py -v`)** | `150141435383` (step 06) | **SUCCESS** | `15/15` aprovados com `openpyxl`, `duckdb`, `osmium`, `shapely` |
+| **Validação Frontend (`node scripts/ci/check_frontend.mjs`)** | `150141435383` (step 08) | **SUCCESS** | `22 JS / 3 JSON / 2 HTML`, `0` erros, `0` usos de `innerHTML` em todo o frontend |
+| **Secret Scan (Gitleaks)** | `150141434857` | **SUCCESS** | Histórico completo (`fetch-depth: 0`) limpo — zero segredos vazados |
+| **SAST (Semgrep OWASP/Java/JS/Python/YAML)** | `150141435168` | **SUCCESS** | Zero achados severidade `ERROR` em `src/`, `scripts/`, `Dockerfile` e `.github/workflows/` |
+| **Trivy Filesystem & IaC Scan (`CRITICAL,HIGH`)** | `150141434437` (step 03) | **SUCCESS** | Zero vulnerabilidades, misconfigs ou segredos `CRITICAL`/`HIGH` |
+| **Docker Build (SHA-256 digests + `HEALTHCHECK` + `USER 185`)** | `150141434437` (step 04) | **SUCCESS** | Imagem `buscavet:ci-scan` construída com sucesso (sem push) |
+| **Trivy Docker Image Scan (`CRITICAL,HIGH`)** | `150141434437` (step 05) | **SUCCESS** | Zero CVEs `CRITICAL`/`HIGH` na imagem final após patch de SO (`CVE-2026-136270` corrigido) |
+| **OWASP Dependency-Check (Maven CVEs)** | `150141435010` | **SUCCESS** | Zero CVEs com `CVSS >= 7.0` (`owasp-dependency-check-suppressions.xml` vazio) |
+| **OWASP ZAP Baseline (Staging HTTPS)** | `150141437287` | **SKIPPED** | Aguardando disparo manual (`workflow_dispatch`) com URL HTTPS de homologação autorizada |
+
+### B. Evolução das Execuções do CI e Correções Reais Aplicadas (Sem Desabilitar Verificações)
+| Run ID | Commit | Conclusão | Achado Real Identificado pelo CI | Correção Aplicada |
+| :--- | :--- | :---: | :--- | :--- |
+| `48810050737` | `594c3a3` | `failure` | Tag `aquasecurity/trivy-action@0.28.0` inexistente; `pytest` sem `duckdb`/`osmium`/`shapely`; Semgrep retornou exit 1 | Atualizado Trivy para `v0.36.0` (e ZAP `v0.15.0`); instaladas dependências Python completas; adicionada emissão de anotações SARIF (`953890b`) |
+| `48811264632` | `953890b` | `failure` | **Semgrep (achado real):** `yaml.github-actions.security.run-shell-injection` em `.github/workflows/ci.yml:210` (`${{ inputs.staging_url }}` em `run:`); **Trivy:** SARIF sem `limit-severities-for-sarif: true` falhou em `LOW DS-0026` (`HEALTHCHECK`) | Substituída interpolação por `env: TARGET: ${{ inputs.staging_url }}`; adicionado `HEALTHCHECK` em `/q/health/live` no `Dockerfile`; habilitado `limit-severities-for-sarif: true` (`89b148d`) |
+| `48829154430` | `89b148d` | `failure` | **Trivy Docker Image (CVE real):** `CVE-2026-136270` (`HIGH`) em `libc6`/`libc-bin`/`locales`/`libc-gconv-modules-extra` `2.43-2ubuntu2.7` → fix em `2.43-2ubuntu2.8` | Aplicado `apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*` no estágio runtime do `Dockerfile` (`55ae544`) |
+| `48829979821` | `55ae544` | **`success`** | **0 falhas / 0 achados bloqueantes em todos os 5 jobs ativos** | Validado integralmente |
+
+### C. Validação Local (Estação Windows)
 | Suíte | Comando Executado | Total | Aprov. | Falhos | Ignor. | Observação Real |
 | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| **Java / Quarkus Completo** (`fix/security-production-readiness`) | `.\mvnw.cmd clean verify -B` | **45** | **43** | **0** | **2** | 43/43 testes ativos aprovados (`0` falhas, `0` erros, `0` avisos de config); 2 testes Testcontainers (`redis:7-alpine` e `postgres:16-alpine`) ignorados via `@EnabledIf("isDockerAvailable")` porque Docker daemon não está ativo localmente |
-| **Python Calibração + Segurança** | `py -3.13 -m pytest tests/test_geo_calibration.py -v` | **15** | **15** | **0** | **0** | 100% aprovados |
-| **Frontend Segurança & Sintaxe** | `node scripts/ci/check_frontend.mjs` | **27 arquivos** | **27** | **0** | **0** | 22 JS + 3 JSON i18n + 2 HTML validados (0 erros) |
-| **Docker Build / Testcontainers / Scanners CI** | — | — | — | — | — | **NÃO EXECUTADOS LOCALMENTE** (Docker daemon offline e binários Gitleaks/Semgrep/Trivy/Dependency-Check/ZAP não instalados nesta máquina; prontos no `.github/workflows/ci.yml`) |
+| **Java / Quarkus Local** | `.\mvnw.cmd clean verify -B` | **45** | **43** | **0** | **2** | 2 testes Testcontainers (`redis:7-alpine` e `postgres:16-alpine`) executados e aprovados no CI Ubuntu (`48829979821`) |
+| **Python Local** | `py -3.13 -m pytest tests/test_geo_calibration.py -v` | **15** | **15** | **0** | **0** | 100% aprovados |
+| **Frontend Local** | `node scripts/ci/check_frontend.mjs` | **27 arquivos** | **27** | **0** | **0** | 22 JS + 3 JSON i18n + 2 HTML (0 erros) |
 
 ---
 
 ## 8, 9 e 10. Scanners, Vulnerabilidades Identificadas e Falsos Positivos
 
-- **Scanners integrados ao pipeline:** Gitleaks, Semgrep (`p/owasp-top-ten`, `p/java`, `p/javascript`, `p/python`), Trivy (FS + IaC + imagem Docker), OWASP Dependency-Check (CVSS >= 7) e OWASP ZAP Baseline (`workflow_dispatch` em staging HTTPS).
-- **Resultados locais até o momento:** Nenhum achado aberto na verificação estática local de frontend/DOM/storage (`check_frontend.mjs`), nem na suíte de 43 testes Java + 15 Python.
-- **Execução real dos scanners externos:** Pendente da primeira execução no GitHub Actions após autorização de push da branch.
-- **Falsos positivos / supressões:** `docs/security/owasp-dependency-check-suppressions.xml` iniciado **vazio** (zero exceções amplas).
+- **Scanners efetivamente executados e aprovados na Run `48829979821`:**
+  1. **Gitleaks (`gitleaks-action@v2`):** `0` segredos no histórico completo.
+  2. **Semgrep (`p/owasp-top-ten`, `p/java`, `p/javascript`, `p/python`):** `1` achado real encontrado na Run `48811264632` (`yaml.github-actions.security.run-shell-injection` em `.github/workflows/ci.yml`), corrigido em `89b148d`; `0` achados na Run `48829979821`.
+  3. **Trivy Filesystem & IaC (`trivy-action@v0.36.0`):** `0` achados `CRITICAL`/`HIGH`; `DS-0026` (`LOW`) no `Dockerfile` principal mitigado com `HEALTHCHECK`.
+  4. **Trivy Docker Image (`trivy-action@v0.36.0`):** `1` CVE real `HIGH` encontrado na Run `48829154430` (`CVE-2026-136270` em `glibc`/`libc6` `2.43-2ubuntu2.7`), corrigido com upgrade de segurança na imagem runtime (`55ae544`); `0` achados `CRITICAL`/`HIGH` na Run `48829979821`.
+  5. **OWASP Dependency-Check:** `0` CVEs com `CVSS >= 7.0`.
+  6. **OWASP ZAP Baseline:** configurado e aguardando URL HTTPS de homologação autorizada (`workflow_dispatch`).
+- **Falsos positivos / supressões:** `docs/security/owasp-dependency-check-suppressions.xml` permanece **vazio** (nenhuma supressão foi necessária).
 
 ---
 
-## 11. Riscos Residuais e Dependências Externas (Critérios Abertos)
+## 11. Riscos Residuais e Dependências Externas (Etapas 3, 4 e 5 Pendentes de Ambiente de Homologação)
 
-1. **Validação E2E OIDC Google/Microsoft em HTTPS (`BV-SEC-007`):** requer credenciais reais (`BUSCAVET_GOOGLE_CLIENT_*`, `BUSCAVET_MICROSOFT_CLIENT_*`) e domínio HTTPS de homologação.
-2. **Testes reais com containers PostgreSQL 16 e Redis 7 (`BV-SEC-010`, `BV-SEC-021`):** código e testes Testcontainers prontos, mas exigem execução em ambiente com Docker ativo (ex.: GitHub Actions `ubuntu-latest`).
-3. **Execução real dos scanners CI (`BV-SEC-022`, `BV-SEC-024`) e OWASP ZAP em homologação HTTPS:** exige push autorizado para disparar o workflow no GitHub Actions e URL de homologação para o ZAP.
-4. **Saneamento pré-migração em banco PostgreSQL existente (`BV-SEC-021`):** exige execução manual do script somente leitura `scripts/db/pre_migration_integrity_check.sql` e backup `pg_dump` antes da primeira execução de `V2` no banco alvo.
-5. **Provisionamento de segredos de produção:** exige configuração prévia no Secret Manager (`BUSCAVET_JWT_SECRET`, `BUSCAVET_ADMIN_API_TOKEN`, `BUSCAVET_CORS_ORIGINS`, `BUSCAVET_REDIS_URL`, `BUSCAVET_DB_*`).
+1. **Etapa 3 — Cópia do banco PostgreSQL de homologação (`BV-SEC-021`):** embora `V1` + `V2` tenham sido validados contra container **PostgreSQL 16 real** no CI (`48829979821`), a execução de `pre_migration_integrity_check.sql`, backup `pg_dump` e validação de restauração contra uma **cópia dos dados reais de homologação** permanece pendente porque `BUSCAVET_DB_URL` e `psql`/`pg_dump` não estão provisionados nesta estação.
+2. **Etapa 4 — OIDC Google e Microsoft reais em HTTPS (`BV-SEC-007`):** testes negativos de callbacks/claims/replay aprovados no CI, porém o teste E2E real contra `accounts.google.com` e `login.microsoftonline.com` permanece pendente de credenciais autorizadas (`BUSCAVET_GOOGLE_CLIENT_*`, `BUSCAVET_MICROSOFT_CLIENT_*`) e domínio HTTPS de homologação.
+3. **Etapa 5 — OWASP ZAP Baseline em homologação HTTPS (`BV-SEC-024`):** workflow `dast-zap-staging` pronto com guardrail anti-produção; aguarda URL HTTPS de homologação (`staging_url`) para disparo manual e triagem de alertas.
+4. **Provisionamento de segredos de produção:** `BUSCAVET_JWT_SECRET`, `BUSCAVET_ADMIN_API_TOKEN`, `BUSCAVET_CORS_ORIGINS`, `BUSCAVET_REDIS_URL` (`rediss://`) e `BUSCAVET_DB_*` permanecem sob responsabilidade operacional antes de qualquer deploy.
 
 ---
 
@@ -162,13 +189,10 @@ Ver lista completa e validável em [`PRODUCTION_ENVIRONMENT_CHECKLIST.md`](./PRO
 
 ## 14. Parecer Final de Prontidão
 
-> ### **PARECER: APTA PARA HOMOLOGAÇÃO / AINDA NÃO LIBERADA PARA DEPLOY EM PRODUÇÃO (BLOQUEADORES EXTERNOS PENDENTES)**
+> ### **PARECER: CI/DEVSECOPS 100% APROVADO (COM DOCKER, POSTGRESQL 16 E REDIS 7 REAIS) — APTA PARA HOMOLOGAÇÃO; DEPLOY EM PRODUÇÃO CONDICIONADO ÀS ETAPAS 3, 4 E 5 EM HOMOLOGAÇÃO HTTPS**
 
-**Justificativa objetiva e transparente (conforme Seção 12):**
-Todas as implementações técnicas viáveis localmente para as 6 pendências foram concluídas e validadas (`43/43` testes Java/Quarkus ativos + `15/15` Python + `27/27` arquivos de frontend, zero falhas). Contudo, pelos critérios rigorosos de aprovação, a aplicação **não deve ser promovida para `prod` nem publicada em produção** até que sejam executados e aprovados em ambiente com Docker/CI/HTTPS:
-1. Execução verde de **todos os jobs do `.github/workflows/ci.yml`** (incluindo PostgreSQL 16 + Redis 7 Testcontainers, `docker build`, Gitleaks, Semgrep, Trivy e OWASP Dependency-Check);
-2. Validação E2E real de **OIDC Google e Microsoft em homologação HTTPS**;
-3. Execução do **OWASP ZAP Baseline** contra homologação HTTPS;
-4. Execução de **`pre_migration_integrity_check.sql` + backup `pg_dump`** no banco PostgreSQL alvo e preenchimento de 100% do [`PRODUCTION_ENVIRONMENT_CHECKLIST.md`](./PRODUCTION_ENVIRONMENT_CHECKLIST.md).
+**Evidência objetiva:**
+- **Concluídos e comprovados remotamente (Run `48829979821`):** Build Maven + 45/45 testes incluindo **PostgreSQL 16 Testcontainers** e **Redis 7 Testcontainers**, Python 15/15, Frontend 27/27, **Docker build** com digests SHA-256 + `HEALTHCHECK` + `USER 185`, **Gitleaks**, **Semgrep**, **Trivy Filesystem**, **Trivy Docker Image** (`CVE-2026-136270` corrigido) e **OWASP Dependency-Check** — **100% verdes sem desabilitar verificações**.
+- **Pendentes de infraestrutura externa (não simulados):** (1) auditoria `pre_migration_integrity_check.sql` + `pg_dump`/restore em cópia do banco real de homologação, (2) login E2E OIDC Google/Microsoft em domínio HTTPS de homologação e (3) execução do `OWASP ZAP Baseline` contra homologação HTTPS.
 
-Por esta razão, a branch **`prod` foi mantida congelada e intocada**, sem push e sem deploy.
+As branches **`dev`**, **`main`** e **`prod`** permanecem **intactas e sem merge/deploy**, aguardando sua autorização explícita.
