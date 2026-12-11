@@ -25,33 +25,88 @@ CREATE INDEX IF NOT EXISTS idx_vet_service_requests_profile_id ON vet_service_re
 CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires_at ON revoked_session_tokens (expires_at);
 CREATE INDEX IF NOT EXISTS idx_vets_owner_account_id ON vets (owner_account_id);
 
--- Chaves Estrangeiras com regras explícitas de domínio:
+-- Chaves Estrangeiras com regras explícitas de domínio (idempotentes):
 -- 1. Perfil profissional pertence exclusivamente a uma conta: ON DELETE CASCADE
-ALTER TABLE vet_profiles
-    ADD CONSTRAINT fk_vet_profiles_account
-    FOREIGN KEY (account_id) REFERENCES vet_accounts (id)
-    ON DELETE CASCADE ON UPDATE NO ACTION;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_vet_profiles_account'
+          AND conrelid = 'vet_profiles'::regclass
+    ) THEN
+        ALTER TABLE vet_profiles
+            ADD CONSTRAINT fk_vet_profiles_account
+            FOREIGN KEY (account_id) REFERENCES vet_accounts (id)
+            ON DELETE CASCADE ON UPDATE NO ACTION;
+    END IF;
+END
+$$;
 
 -- 2. Solicitações de atendimento pertencem ao perfil profissional: ON DELETE CASCADE
 --    Alinhado à exclusão transacional em VetAccountManagementService#deleteMyProfile
-ALTER TABLE vet_service_requests
-    ADD CONSTRAINT fk_vet_service_requests_profile
-    FOREIGN KEY (vet_profile_id) REFERENCES vet_profiles (id)
-    ON DELETE CASCADE ON UPDATE NO ACTION;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_vet_service_requests_profile'
+          AND conrelid = 'vet_service_requests'::regclass
+    ) THEN
+        ALTER TABLE vet_service_requests
+            ADD CONSTRAINT fk_vet_service_requests_profile
+            FOREIGN KEY (vet_profile_id) REFERENCES vet_profiles (id)
+            ON DELETE CASCADE ON UPDATE NO ACTION;
+    END IF;
+END
+$$;
 
 -- 3. Diretório legado vets pode manter registros sem conta associada (seeds): ON DELETE SET NULL
-ALTER TABLE vets
-    ADD CONSTRAINT fk_vets_owner_account
-    FOREIGN KEY (owner_account_id) REFERENCES vet_accounts (id)
-    ON DELETE SET NULL ON UPDATE NO ACTION;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_vets_owner_account'
+          AND conrelid = 'vets'::regclass
+    ) THEN
+        ALTER TABLE vets
+            ADD CONSTRAINT fk_vets_owner_account
+            FOREIGN KEY (owner_account_id) REFERENCES vet_accounts (id)
+            ON DELETE SET NULL ON UPDATE NO ACTION;
+    END IF;
+END
+$$;
 
 -- 4. Associação N:N vet_specialties: CASCADE no vet, RESTRICT na especialidade em uso
-ALTER TABLE vet_specialties
-    ADD CONSTRAINT fk_vet_specialties_vet
-    FOREIGN KEY (vet_id) REFERENCES vets (id)
-    ON DELETE CASCADE ON UPDATE NO ACTION;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_vet_specialties_vet'
+          AND conrelid = 'vet_specialties'::regclass
+    ) THEN
+        ALTER TABLE vet_specialties
+            ADD CONSTRAINT fk_vet_specialties_vet
+            FOREIGN KEY (vet_id) REFERENCES vets (id)
+            ON DELETE CASCADE ON UPDATE NO ACTION;
+    END IF;
+END
+$$;
 
-ALTER TABLE vet_specialties
-    ADD CONSTRAINT fk_vet_specialties_specialty
-    FOREIGN KEY (specialty_id) REFERENCES specialties (id)
-    ON DELETE RESTRICT ON UPDATE NO ACTION;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'fk_vet_specialties_specialty'
+          AND conrelid = 'vet_specialties'::regclass
+    ) THEN
+        ALTER TABLE vet_specialties
+            ADD CONSTRAINT fk_vet_specialties_specialty
+            FOREIGN KEY (specialty_id) REFERENCES specialties (id)
+            ON DELETE RESTRICT ON UPDATE NO ACTION;
+    END IF;
+END
+$$;
