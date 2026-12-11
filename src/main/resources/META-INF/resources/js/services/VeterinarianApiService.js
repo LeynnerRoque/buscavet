@@ -1,5 +1,17 @@
 import { MapConfig } from "../config/MapConfig.js";
 
+function readCookie(name) {
+    const prefix = `${name}=`;
+    const parts = document.cookie ? document.cookie.split(";") : [];
+    for (const part of parts) {
+        const trimmed = part.trim();
+        if (trimmed.startsWith(prefix)) {
+            return decodeURIComponent(trimmed.slice(prefix.length));
+        }
+    }
+    return "";
+}
+
 export class VeterinarianApiService {
     async findNearby(location, radiusKm = MapConfig.radiusKm) {
         const parameters = new URLSearchParams({
@@ -15,16 +27,25 @@ export class VeterinarianApiService {
     }
 
     async createVeterinarian(payload) {
+        const csrfToken = readCookie("BUSCAVET_CSRF");
+        const headers = {
+            Accept: "application/json",
+            "Content-Type": "application/json"
+        };
+        if (csrfToken) {
+            headers["X-CSRF-Token"] = csrfToken;
+        }
         const response = await fetch(MapConfig.apiBaseUrl, {
             method: "POST",
-            headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json"
-            },
+            credentials: "include",
+            headers,
             body: JSON.stringify(payload)
         });
         if (!response.ok) {
             const body = await response.json().catch(() => null);
+            if (response.status === 401) {
+                throw new Error("Faça login no Portal do Veterinário para cadastrar um profissional no mapa.");
+            }
             throw new Error(body?.message ?? `Não foi possível cadastrar o veterinário (${response.status}).`);
         }
         return response.json();

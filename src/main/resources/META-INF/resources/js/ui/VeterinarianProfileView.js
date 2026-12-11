@@ -94,10 +94,14 @@ export class VeterinarianProfileView {
         if (est.phone) {
             actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${est.phone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary"));
         }
-        if (est.website) {
-            actions.append(this.actionLink(this.t("profile.actionWebsite"), est.website, "profile-action-btn", true));
+        const safeWebsite = this.sanitizeHttpUrl(est.website);
+        if (safeWebsite) {
+            actions.append(this.actionLink(this.t("profile.actionWebsite"), safeWebsite, "profile-action-btn", true));
         }
-        actions.append(this.actionLink(this.t("profile.actionRoute"), est.googleMapsUrl, "profile-action-btn is-accent", true));
+        const safeRouteUrl = this.sanitizeHttpUrl(est.googleMapsUrl);
+        if (safeRouteUrl) {
+            actions.append(this.actionLink(this.t("profile.actionRoute"), safeRouteUrl, "profile-action-btn is-accent", true));
+        }
 
         // Endereço original preservado sem tradução automática
         const addressParts = [];
@@ -130,8 +134,8 @@ export class VeterinarianProfileView {
             est.email
                 ? this.linkRow("✉", this.t("profile.email"), est.email, `mailto:${est.email}`, false)
                 : this.infoRow("✉", this.t("profile.email"), notInformed),
-            est.website
-                ? this.linkRow("🌐", this.t("profile.website"), est.website, est.website, true)
+            safeWebsite
+                ? this.linkRow("🌐", this.t("profile.website"), safeWebsite, safeWebsite, true)
                 : this.infoRow("🌐", this.t("profile.website"), notInformed),
             this.infoRow("🕒", this.t("profile.openingHours"), est.openingHours || notInformed)
         );
@@ -215,6 +219,19 @@ export class VeterinarianProfileView {
             avatar, label, name, crmv, firstDivider, specialtyTitle, specialties,
             secondDivider, contactTitle, contacts, actions, meta
         );
+    }
+
+    sanitizeHttpUrl(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== "string") return null;
+        try {
+            const parsed = new URL(rawUrl.trim());
+            if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+                return parsed.href;
+            }
+        } catch {
+            // Invalid URL
+        }
+        return null;
     }
 
     infoRow(icon, fieldLabel, value) {

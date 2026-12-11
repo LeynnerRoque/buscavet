@@ -251,6 +251,23 @@ def write_candidates_csv(
             writer.writerow(out)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralize_spreadsheet_formula(value: object) -> object:
+    """Neutraliza potencial CSV/Excel Formula Injection em células textuais sem alterar valores numéricos."""
+    if not isinstance(value, str) or not value:
+        return value
+    stripped = value.lstrip(" ")
+    if stripped and stripped[0] in _FORMULA_PREFIXES:
+        try:
+            float(stripped)
+            return value
+        except ValueError:
+            return "'" + value
+    return value
+
+
 def write_audit_base_csv(
     output_path: Path,
     establishments: Sequence[EstablishmentRecord],
@@ -274,13 +291,13 @@ def write_audit_base_csv(
             writer.writerow(
                 {
                     "id": dec.establishment_id,
-                    "id_interno": dec.id_interno,
-                    "nome": dec.nome,
-                    "uf": dec.uf,
-                    "municipio": dec.municipio,
-                    "endereco": est.endereco,
-                    "cep": est.cep,
-                    "precisao_original": est.precisao_geografica,
+                    "id_interno": neutralize_spreadsheet_formula(dec.id_interno),
+                    "nome": neutralize_spreadsheet_formula(dec.nome),
+                    "uf": neutralize_spreadsheet_formula(dec.uf),
+                    "municipio": neutralize_spreadsheet_formula(dec.municipio),
+                    "endereco": neutralize_spreadsheet_formula(est.endereco),
+                    "cep": neutralize_spreadsheet_formula(est.cep),
+                    "precisao_original": neutralize_spreadsheet_formula(est.precisao_geografica),
                     "latitude_original": f"{dec.latitude_original:.7f}",
                     "longitude_original": f"{dec.longitude_original:.7f}",
                     "latitude_calibrated": f"{dec.latitude_calibrated:.7f}" if dec.latitude_calibrated is not None else "",
@@ -291,8 +308,8 @@ def write_audit_base_csv(
                     "geo_status": dec.geo_status.value,
                     "geo_confidence": f"{dec.geo_confidence:.4f}",
                     "geo_precision_level": dec.geo_precision_level.value,
-                    "geo_source": dec.geo_source,
-                    "calibration_method": dec.calibration_method,
+                    "geo_source": neutralize_spreadsheet_formula(dec.geo_source),
+                    "calibration_method": neutralize_spreadsheet_formula(dec.calibration_method),
                     "entry_type": dec.entry_type.value,
                     "entry_verified": "true" if dec.entry_verified else "false",
                     "evidence_tier": dec.evidence_tier,
@@ -301,12 +318,12 @@ def write_audit_base_csv(
                     "associated_building_osm_type": dec.associated_building_osm_type,
                     "road_connected": "true" if dec.road_connected else "false",
                     "road_connection_type": dec.road_connection_type,
-                    "nearest_road_name": dec.nearest_road_name,
+                    "nearest_road_name": neutralize_spreadsheet_formula(dec.nearest_road_name),
                     "nearest_road_distance_m": f"{dec.nearest_road_distance_m:.2f}" if dec.nearest_road_distance_m is not None else "",
                     "candidate_count": dec.candidate_count,
                     "rejected_candidate_count": dec.rejected_candidate_count,
-                    "decision_reason": dec.decision_reason,
-                    "candidates_json": json.dumps([c.to_audit_dict() for c in dec.candidates], ensure_ascii=False),
+                    "decision_reason": neutralize_spreadsheet_formula(dec.decision_reason),
+                    "candidates_json": neutralize_spreadsheet_formula(json.dumps([c.to_audit_dict() for c in dec.candidates], ensure_ascii=False)),
                     "calibrated_at": dec.calibrated_at,
                 }
             )
@@ -643,6 +660,9 @@ def _write_excel_report(
     ws_sum.append(["generated_at_utc", str(summary["generated_at_utc"])])
     ws_sum.append(["methodology_note", str(summary["methodology_note"])])
 
+    def safe_row(values: Sequence[object]) -> List[object]:
+        return [neutralize_spreadsheet_formula(v) for v in values]
+
     # Aba 2: Por UF
     ws_uf = wb.create_sheet("Por UF")
     if uf_rows:
@@ -650,7 +670,7 @@ def _write_excel_report(
         ws_uf.append(headers)
         style_header(ws_uf)
         for r in uf_rows:
-            ws_uf.append([r[h] for h in headers])
+            ws_uf.append(safe_row([r[h] for h in headers]))
 
     # Aba 3: Por Município (top 2000 por total)
     ws_mun = wb.create_sheet("Por Município")
@@ -660,7 +680,7 @@ def _write_excel_report(
         style_header(ws_mun)
         sorted_mun = sorted(mun_rows, key=lambda r: (-int(r["total_estabelecimentos"]), str(r["uf"]), str(r["municipio"])))
         for r in sorted_mun:
-            ws_mun.append([r[h] for h in headers])
+            ws_mun.append(safe_row([r[h] for h in headers]))
 
     # Aba 4: Candidatos Calibrados
     ws_cal = wb.create_sheet("Candidatos Calibrados")
@@ -673,11 +693,11 @@ def _write_excel_report(
     style_header(ws_cal)
     for d in decisions:
         if d.geo_status in {GeoStatus.CONFIRMED_ENTRY, GeoStatus.ESTIMATED_ENTRY}:
-            ws_cal.append([
+            ws_cal.append(safe_row([
                 d.id_interno, d.nome, d.uf, d.municipio, d.geo_status.value, d.geo_confidence,
                 d.entry_type.value, d.entry_verified, d.distance_from_original_meters, d.geo_source,
                 d.calibration_method, d.road_connected, d.nearest_road_name, d.decision_reason,
-            ])
+            ]))
 
     # Aba 5: Revisão Manual
     ws_rev = wb.create_sheet("Revisão Manual")
@@ -685,11 +705,11 @@ def _write_excel_report(
     style_header(ws_rev)
     for d in decisions:
         if d.geo_status == GeoStatus.MANUAL_REVIEW:
-            ws_rev.append([
+            ws_rev.append(safe_row([
                 d.id_interno, d.nome, d.uf, d.municipio, d.geo_status.value, d.geo_confidence,
                 d.entry_type.value, d.entry_verified, d.distance_from_original_meters, d.geo_source,
                 d.calibration_method, d.road_connected, d.nearest_road_name, d.decision_reason,
-            ])
+            ]))
 
     wb.save(xlsx_path)
 

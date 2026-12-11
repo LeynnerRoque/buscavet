@@ -2,12 +2,15 @@ package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.dto.EstablishmentFilterCriteria;
 import br.com.buscavet.application.dto.VeterinaryEstablishmentResponse;
+import br.com.buscavet.application.service.AuthContextService;
 import br.com.buscavet.application.service.VeterinaryEstablishmentService;
 import br.com.buscavet.domain.model.GeoBounds;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -16,22 +19,37 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
+import org.jboss.logging.Logger;
 
+import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Path("/api/establishments")
 @Produces(MediaType.APPLICATION_JSON)
 @Tag(name = "Estabelecimentos Veterinários", description = "Descoberta e busca por proximidade de clínicas, hospitais e consultórios veterinários reais")
 public class VeterinaryEstablishmentResource {
+    private static final Logger LOG = Logger.getLogger(VeterinaryEstablishmentResource.class);
     public static final String SYNC_HEADER = "X-BuscaVet-Sync";
 
     private final VeterinaryEstablishmentService service;
+    private final AuthContextService authContext;
+    private final long reloadCooldownSeconds;
+    private final AtomicLong lastReloadEpochSec = new AtomicLong(0L);
 
     @Inject
-    public VeterinaryEstablishmentResource(VeterinaryEstablishmentService service) {
+    public VeterinaryEstablishmentResource(
+            VeterinaryEstablishmentService service,
+            AuthContextService authContext,
+            @ConfigProperty(name = "buscavet.establishments.reload-cooldown-seconds", defaultValue = "10")
+            long reloadCooldownSeconds) {
         this.service = service;
+        this.authContext = authContext;
+        this.reloadCooldownSeconds = Math.max(0L, reloadCooldownSeconds);
     }
 
     @GET
@@ -101,9 +119,27 @@ public class VeterinaryEstablishmentResource {
 
     @POST
     @Path("/reload")
-    @Operation(summary = "Recarregar de forma controlada a base nacional CSV em memória")
-    public VeterinaryEstablishmentService.DatasetStatus reload() {
-        return service.reloadDataset();
+    @Operation(summary = "Recarregar de forma controlada a base nacional CSV em memória (restrito a administradores)")
+    public Response reload(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam(AuthResource.SESSION_COOKIE_NAME) String cookieToken,
+            @HeaderParam("X-Admin-Token") String adminToken) {
+        String actor = authContext.requireAdmin(authorization, cookieToken, adminToken);
+        long now = Instant.now().getEpochSecond();
+        long prev = lastReloadEpochSec.get();
+        if (reloadCooldownSeconds > 0 && prev > 0 && (now - prev) < reloadCooldownSeconds) {
+            long wait = reloadCooldownSeconds - (now - prev);
+            LOG.warnf("ADMIN_ESTABLISHMENTS_RELOAD_THROTTLED actor=%s waitSeconds=%d", actor, wait);
+            return Response.status(429)
+                    .header("Retry-After", String.valueOf(wait))
+                    .entity(Map.of("message", "Aguarde antes de solicitar nova recarga da base.", "retryAfterSeconds", wait))
+                    .build();
+        }
+        lastReloadEpochSec.set(now);
+        VeterinaryEstablishmentService.DatasetStatus status = service.reloadDataset();
+        LOG.infof("ADMIN_ESTABLISHMENTS_RELOAD_SUCCESS actor=%s storageMode=%s totalEstablishments=%d",
+                actor, status.storageMode(), status.totalEstablishments());
+        return Response.ok(status).build();
     }
 
     @GET
