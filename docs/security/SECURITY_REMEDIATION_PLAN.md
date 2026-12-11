@@ -1,6 +1,6 @@
 # Plano de Correção Priorizado — BuscaVet (Pós-Hardening)
 
-Este documento acompanha a execução da remediação dos 22 achados acionáveis da auditoria (`commit 6bedb25`) na branch **`fix/security-hardening`**.
+Este documento acompanha a execução da remediação dos 22 achados acionáveis da auditoria (`commit 6bedb25`) na cadeia **`fix/security-hardening` → `dev` → `main` → `prod`** (ver relatório consolidado em [`SECURITY_FINAL_INTEGRATION_REPORT.md`](./SECURITY_FINAL_INTEGRATION_REPORT.md) e histórico de merges em [`SECURITY_BRANCH_INTEGRATION.md`](./SECURITY_BRANCH_INTEGRATION.md)).
 
 **Resumo de execução:**
 - **P0 (Críticos / Bloqueadores):** `6/6` **Corrigidos e validados** (`BV-SEC-001` a `BV-SEC-006`)
