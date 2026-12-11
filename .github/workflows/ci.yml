@@ -127,6 +127,7 @@ jobs:
           scan-ref: '.'
           scanners: 'vuln,misconfig,secret'
           severity: 'CRITICAL,HIGH'
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           exit-code: '1'
           format: 'sarif'
@@ -140,6 +141,7 @@ jobs:
         with:
           image-ref: 'buscavet:ci-scan'
           severity: 'CRITICAL,HIGH'
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           exit-code: '1'
           format: 'sarif'
@@ -207,8 +209,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Guardrail — block production target without explicit authorization
+        env:
+          TARGET: ${{ inputs.staging_url }}
         run: |
-          TARGET="${{ inputs.staging_url }}"
           if [[ ! "$TARGET" =~ ^https:// ]]; then
             echo "Erro: staging_url deve usar HTTPS." >&2
             exit 1
