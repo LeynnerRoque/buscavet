@@ -47,6 +47,9 @@ public class VetJpaEntity extends PanacheEntityBase {
     @Column(length = 50)
     public String telefone;
 
+    @Column(name = "owner_account_id")
+    public Long ownerAccountId;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "vet_specialties",

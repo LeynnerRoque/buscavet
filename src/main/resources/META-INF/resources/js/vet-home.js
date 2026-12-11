@@ -22,15 +22,35 @@ const DAYS = [
     { key: "SUNDAY", label: "Domingo" }
 ];
 
-const TOKEN_KEY = "buscavet:auth-token";
+const CSRF_COOKIE_NAME = "BUSCAVET_CSRF";
+const LEGACY_TOKEN_KEY = "buscavet:auth-token";
 
-function authHeaders() {
-    const token = window.localStorage.getItem(TOKEN_KEY);
-    return token ? { Authorization: `Bearer ${token}` } : {};
+function readCookie(name) {
+    const prefix = `${name}=`;
+    const parts = document.cookie ? document.cookie.split(";") : [];
+    for (const part of parts) {
+        const trimmed = part.trim();
+        if (trimmed.startsWith(prefix)) {
+            return decodeURIComponent(trimmed.slice(prefix.length));
+        }
+    }
+    return "";
+}
+
+function csrfHeaders() {
+    const csrf = readCookie(CSRF_COOKIE_NAME);
+    return csrf ? { "X-CSRF-Token": csrf } : {};
 }
 
 class VetHomeController {
     constructor() {
+        // Remove qualquer token legado que eventualmente tenha ficado em localStorage
+        try {
+            window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+        } catch {
+            // Ignore storage errors
+        }
+
         this.insurances = [];
         this.existingProfile = null;
         this.requests = [];
@@ -57,32 +77,60 @@ class VetHomeController {
 
     renderSpecialties() {
         const container = document.querySelector("#specialty-options");
-        container.innerHTML = SPECIALTIES.map((spec) => `
-            <label class="specialty-option">
-                <input type="checkbox" name="especialidades" value="${spec}">
-                <span>${spec}</span>
-            </label>
-        `).join("");
+        const nodes = SPECIALTIES.map((spec) => {
+            const label = document.createElement("label");
+            label.className = "specialty-option";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.name = "especialidades";
+            input.value = spec;
+            const span = document.createElement("span");
+            span.textContent = spec;
+            label.append(input, span);
+            return label;
+        });
+        container.replaceChildren(...nodes);
     }
 
     renderScheduleRows() {
-        this.scheduleGridEl.innerHTML = DAYS.map((day) => `
-            <div class="schedule-day-row" data-day="${day.key}">
-                <label class="schedule-day-check">
-                    <input type="checkbox" class="day-enabled">
-                    <span>${day.label}</span>
-                </label>
-                <div class="schedule-times">
-                    <input type="time" class="day-start" value="08:00" aria-label="Início ${day.label}">
-                    <span>às</span>
-                    <input type="time" class="day-end" value="18:00" aria-label="Fim ${day.label}">
-                </div>
-            </div>
-        `).join("");
+        const rows = DAYS.map((day) => {
+            const row = document.createElement("div");
+            row.className = "schedule-day-row";
+            row.dataset.day = day.key;
 
-        this.scheduleGridEl.querySelectorAll(".day-enabled").forEach((cb) => {
+            const checkLabel = document.createElement("label");
+            checkLabel.className = "schedule-day-check";
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.className = "day-enabled";
             cb.addEventListener("change", () => this.syncScheduleInputsState());
+            const daySpan = document.createElement("span");
+            daySpan.textContent = day.label;
+            checkLabel.append(cb, daySpan);
+
+            const times = document.createElement("div");
+            times.className = "schedule-times";
+            const startInput = document.createElement("input");
+            startInput.type = "time";
+            startInput.className = "day-start";
+            startInput.value = "08:00";
+            startInput.setAttribute("aria-label", `Início ${day.label}`);
+
+            const sep = document.createElement("span");
+            sep.textContent = "às";
+
+            const endInput = document.createElement("input");
+            endInput.type = "time";
+            endInput.className = "day-end";
+            endInput.value = "18:00";
+            endInput.setAttribute("aria-label", `Fim ${day.label}`);
+
+            times.append(startInput, sep, endInput);
+            row.append(checkLabel, times);
+            return row;
         });
+
+        this.scheduleGridEl.replaceChildren(...rows);
         this.syncScheduleInputsState();
     }
 
@@ -98,26 +146,34 @@ class VetHomeController {
     }
 
     renderInsurances() {
-        this.insuranceTagsEl.innerHTML = this.insurances.map((name, idx) => `
-            <span class="specialty insurance-chip">
-                ${name}
-                <button type="button" class="remove-chip-btn" data-index="${idx}" aria-label="Remover convênio ${name}">×</button>
-            </span>
-        `).join("");
+        const chips = this.insurances.map((name, idx) => {
+            const chip = document.createElement("span");
+            chip.className = "specialty insurance-chip";
+            chip.append(document.createTextNode(`${name} `));
 
-        this.insuranceTagsEl.querySelectorAll(".remove-chip-btn").forEach((btn) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "remove-chip-btn";
+            btn.setAttribute("aria-label", `Remover convênio ${name}`);
+            btn.textContent = "×";
             btn.addEventListener("click", () => {
-                const idx = Number(btn.dataset.index);
                 this.insurances.splice(idx, 1);
                 this.renderInsurances();
             });
+
+            chip.append(btn);
+            return chip;
         });
+        this.insuranceTagsEl.replaceChildren(...chips);
     }
 
     bindEvents() {
         document.querySelector("#logout-button").addEventListener("click", async () => {
-            await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
-            window.localStorage.removeItem(TOKEN_KEY);
+            await fetch("/api/auth/logout", {
+                method: "POST",
+                headers: csrfHeaders(),
+                credentials: "include"
+            }).catch(() => { });
             window.location.href = "/";
         });
 
@@ -147,7 +203,7 @@ class VetHomeController {
 
         document.querySelector("#add-insurance-btn").addEventListener("click", () => {
             const value = this.insuranceInput.value.trim();
-            if (!value) return;
+            if (!value || this.insurances.length >= 20) return;
             if (!this.insurances.includes(value)) {
                 this.insurances.push(value);
                 this.renderInsurances();
@@ -191,16 +247,14 @@ class VetHomeController {
         let meRes;
         try {
             meRes = await fetch("/api/auth/me", {
-                headers: authHeaders(),
                 credentials: "include"
             });
-        } catch (err) {
+        } catch {
             this.messageEl.textContent = "Não foi possível validar a sessão no momento. Tente atualizar a página.";
             return;
         }
 
         if (meRes.status === 401 || meRes.status === 403) {
-            window.localStorage.removeItem(TOKEN_KEY);
             window.location.href = "/?authRequired=1";
             return;
         }
@@ -220,7 +274,6 @@ class VetHomeController {
         }
 
         const profileRes = await fetch("/api/vet-portal/me/profile", {
-            headers: authHeaders(),
             credentials: "include"
         });
         if (profileRes.ok) {
@@ -311,7 +364,7 @@ class VetHomeController {
         const payload = this.collectFormPayload();
         const res = await fetch("/api/vet-portal/me/profile", {
             method: "PUT",
-            headers: { "Content-Type": "application/json", ...authHeaders() },
+            headers: { "Content-Type": "application/json", ...csrfHeaders() },
             credentials: "include",
             body: JSON.stringify(payload)
         });
@@ -335,7 +388,7 @@ class VetHomeController {
         }
         const res = await fetch("/api/vet-portal/me/profile", {
             method: "DELETE",
-            headers: authHeaders(),
+            headers: csrfHeaders(),
             credentials: "include"
         });
         if (res.ok) {
@@ -351,7 +404,6 @@ class VetHomeController {
 
     async loadRequests() {
         const res = await fetch("/api/vet-portal/me/service-requests", {
-            headers: authHeaders(),
             credentials: "include"
         });
         if (!res.ok) return;
@@ -377,41 +429,70 @@ class VetHomeController {
         document.querySelector("#manager-earnings").textContent = `R$ ${estimatedEarnings.toFixed(2).replace(".", ",")}`;
 
         if (total === 0) {
-            this.requestsListEl.innerHTML = `<p class="map-caption">Nenhuma solicitação de atendimento recebida ainda.</p>`;
+            const empty = document.createElement("p");
+            empty.className = "map-caption";
+            empty.textContent = "Nenhuma solicitação de atendimento recebida ainda.";
+            this.requestsListEl.replaceChildren(empty);
             return;
         }
 
-        this.requestsListEl.innerHTML = this.requests.map((req) => `
-            <article class="request-card">
-                <div class="request-card-top">
-                    <strong>${req.serviceType} • ${req.petName} (${req.petSpecies})</strong>
-                    <span class="request-status">${req.status}</span>
-                </div>
-                <p class="map-caption">Tutor: ${req.tutorName}${req.insuranceName ? ` • Convênio: ${req.insuranceName}` : ""}</p>
-                ${req.notes ? `<p>${req.notes}</p>` : ""}
-                <div class="request-actions">
-                    <button type="button" class="text-button" data-req-id="${req.id}" data-status="ACEITO">Aceitar</button>
-                    <button type="button" class="text-button" data-req-id="${req.id}" data-status="CONCLUIDO">Concluir</button>
-                    <button type="button" class="text-button" data-req-id="${req.id}" data-status="RECUSADO">Recusar</button>
-                </div>
-            </article>
-        `).join("");
+        // Construção 100% segura via DOM APIs / textContent (elimina Stored XSS — BV-SEC-003)
+        const cards = this.requests.map((req) => {
+            const article = document.createElement("article");
+            article.className = "request-card";
 
-        this.requestsListEl.querySelectorAll("button[data-req-id]").forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                const reqId = btn.dataset.reqId;
-                const status = btn.dataset.status;
-                const patchRes = await fetch(`/api/vet-portal/me/service-requests/${reqId}/status`, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json", ...authHeaders() },
-                    credentials: "include",
-                    body: JSON.stringify({ status })
+            const top = document.createElement("div");
+            top.className = "request-card-top";
+            const strong = document.createElement("strong");
+            strong.textContent = `${req.serviceType || ""} • ${req.petName || ""} (${req.petSpecies || ""})`;
+            const statusSpan = document.createElement("span");
+            statusSpan.className = "request-status";
+            statusSpan.textContent = req.status || "";
+            top.append(strong, statusSpan);
+
+            const tutorP = document.createElement("p");
+            tutorP.className = "map-caption";
+            tutorP.textContent = `Tutor: ${req.tutorName || ""}${req.insuranceName ? ` • Convênio: ${req.insuranceName}` : ""}`;
+
+            article.append(top, tutorP);
+
+            if (req.notes) {
+                const notesP = document.createElement("p");
+                notesP.textContent = req.notes;
+                article.append(notesP);
+            }
+
+            const actions = document.createElement("div");
+            actions.className = "request-actions";
+            const actionSpecs = [
+                { status: "ACEITO", label: "Aceitar" },
+                { status: "CONCLUIDO", label: "Concluir" },
+                { status: "RECUSADO", label: "Recusar" }
+            ];
+            actionSpecs.forEach(({ status, label }) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "text-button";
+                btn.textContent = label;
+                btn.addEventListener("click", async () => {
+                    const patchRes = await fetch(`/api/vet-portal/me/service-requests/${encodeURIComponent(req.id)}/status`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+                        credentials: "include",
+                        body: JSON.stringify({ status })
+                    });
+                    if (patchRes.ok) {
+                        await this.loadRequests();
+                    }
                 });
-                if (patchRes.ok) {
-                    await this.loadRequests();
-                }
+                actions.append(btn);
             });
+
+            article.append(actions);
+            return article;
         });
+
+        this.requestsListEl.replaceChildren(...cards);
     }
 }
 

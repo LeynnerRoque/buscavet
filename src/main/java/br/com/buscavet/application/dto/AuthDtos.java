@@ -9,19 +9,25 @@ public final class AuthDtos {
             @JsonProperty("fullName") String fullName,
             @JsonProperty("email") String email,
             @JsonProperty("password") String password
-    ) {}
+    ) {
+        @Override
+        public String toString() {
+            return "RegisterRequest[fullNameLen=" + (fullName == null ? 0 : fullName.length())
+                    + ", emailPresent=" + (email != null && !email.isBlank())
+                    + ", password=[REDACTED]]";
+        }
+    }
 
     public record LoginRequest(
             @JsonProperty("email") String email,
             @JsonProperty("password") String password
-    ) {}
-
-    public record OidcLoginRequest(
-            @JsonProperty("provider") String provider,
-            @JsonProperty("email") String email,
-            @JsonProperty("fullName") String fullName,
-            @JsonProperty("subject") String subject
-    ) {}
+    ) {
+        @Override
+        public String toString() {
+            return "LoginRequest[emailPresent=" + (email != null && !email.isBlank())
+                    + ", password=[REDACTED]]";
+        }
+    }
 
     public record AuthUserResponse(
             Long accountId,
@@ -32,8 +38,24 @@ public final class AuthDtos {
             Long vetProfileId
     ) {}
 
+    /**
+     * Resposta pública de autenticação: não expõe o token JWT ao JavaScript (sessão mantida em cookie HttpOnly).
+     */
     public record AuthResponse(
-            String token,
+            boolean authenticated,
             AuthUserResponse user
     ) {}
+
+    /**
+     * Resultado interno do AuthService contendo o token assinado apenas para emissão do cookie HttpOnly pelo AuthResource.
+     */
+    public record IssuedSession(
+            String token,
+            AuthUserResponse user
+    ) {
+        @Override
+        public String toString() {
+            return "IssuedSession[token=[REDACTED], accountId=" + (user != null ? user.accountId() : null) + "]";
+        }
+    }
 }
