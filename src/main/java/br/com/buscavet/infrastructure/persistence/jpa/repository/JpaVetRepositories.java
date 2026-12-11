@@ -157,6 +157,14 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
         return toRequest(entity);
     }
 
+    @Override
+    public long deleteByVetProfileId(Long vetProfileId) {
+        if (vetProfileId == null) {
+            return 0L;
+        }
+        return requestRepo.delete("vetProfileId", vetProfileId);
+    }
+
     private VetAccount toAccount(VetAccountEntity e) {
         return new VetAccount(e.id, e.email, e.fullName, e.passwordHash, e.provider, e.providerSubject, e.createdAt);
     }

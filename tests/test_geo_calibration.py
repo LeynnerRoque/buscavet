@@ -17,6 +17,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from geo_calibration.audit_exporter import build_audit_geojson_layers, export_audit_visual_assets
 from geo_calibration.calibration_engine import (
     generate_reports,
+    neutralize_spreadsheet_formula,
     run_calibration_simulation,
     write_audit_base_csv,
     write_candidates_csv,
@@ -626,3 +627,30 @@ def test_invalid_brazil_coordinate_flagged_for_manual_review():
     dec = calibrate_establishment(est, SpatialEvidenceIndex(OsmEvidenceStore()), CalibrationConfig())
     assert dec.geo_status == GeoStatus.MANUAL_REVIEW
     assert dec.calibration_method == "INVALID_ORIGINAL_COORDINATE"
+
+
+def test_audit_viewer_escapes_script_tags_uses_sri_and_avoids_innerhtml(tmp_path: Path):
+    """BV-SEC-016 / BV-SEC-019: Visualizador de auditoria deve neutralizar XSS e usar SRI no MapLibre."""
+    est = _make_est(nome='Clínica </script><img src=x onerror=alert(1)>', endereco='Rua =CMD|"/C calc"!A0')
+    dec = calibrate_establishment(est, SpatialEvidenceIndex(OsmEvidenceStore()), CalibrationConfig())
+    summary = {"national": {"confirmed_entry": 0, "estimated_entry": 0, "manual_review": 0, "address_location": 1}}
+
+    assets = export_audit_visual_assets(tmp_path, [est], [dec], summary)
+    html = assets["audit_viewer_html"].read_text(encoding="utf-8")
+
+    assert 'integrity="sha384-' in html
+    assert 'crossorigin="anonymous"' in html
+    assert ".innerHTML" not in html
+    assert "</script><img" not in html
+
+
+def test_spreadsheet_formula_neutralization_preserves_coordinates():
+    """BV-SEC-019: Neutraliza fórmulas perigosas sem alterar coordenadas numéricas negativas."""
+    assert neutralize_spreadsheet_formula("=CMD|' /C calc'!A0") == "'=CMD|' /C calc'!A0"
+    assert neutralize_spreadsheet_formula("+HYPERLINK(\"http://evil\")") == "'+HYPERLINK(\"http://evil\")"
+    assert neutralize_spreadsheet_formula("@SUM(A1:A2)") == "'@SUM(A1:A2)"
+    assert neutralize_spreadsheet_formula("-2+3") == "'-2+3"
+    assert neutralize_spreadsheet_formula("-22.9050000") == "-22.9050000"
+    assert neutralize_spreadsheet_formula(-22.905) == -22.905
+    assert neutralize_spreadsheet_formula("Clínica Veterinária Aurora") == "Clínica Veterinária Aurora"
+

@@ -24,7 +24,8 @@ public class VetMapper {
                 entity.latitude,
                 entity.longitude,
                 entity.telefone,
-                entity.especialidades.stream().map(specialtyMapper::toDomain).toList());
+                entity.especialidades.stream().map(specialtyMapper::toDomain).toList(),
+                entity.ownerAccountId);
     }
 
     public VetJpaEntity toEntity(Vet vet) {
@@ -37,6 +38,7 @@ public class VetMapper {
         entity.latitude = vet.latitude();
         entity.longitude = vet.longitude();
         entity.telefone = vet.telefone();
+        entity.ownerAccountId = vet.ownerAccountId();
         entity.especialidades = vet.especialidades().stream()
                 .map(specialtyMapper::toEntity)
                 .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));

@@ -151,7 +151,7 @@ public final class CsvEstablishmentParser {
                 col(row, columns, "telefone"),
                 col(row, columns, "email"),
                 col(row, columns, "whatsapp"),
-                col(row, columns, "website"),
+                sanitizeHttpUrl(col(row, columns, "website")),
                 col(row, columns, "horarios"),
                 parseBoolean(col(row, columns, "funcionamento_24h")),
                 parseBoolean(col(row, columns, "atendimento_emergencia")),
@@ -250,6 +250,18 @@ public final class CsvEstablishmentParser {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    public static String sanitizeHttpUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            return trimmed;
+        }
+        return null;
     }
 
     private static boolean parseBoolean(String value) {

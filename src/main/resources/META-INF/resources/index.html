@@ -7,38 +7,12 @@
     <title>BuscaVet — Clínicas veterinárias perto de você</title>
     <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
     <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
-    <script>
-        (function () {
-            try {
-                var raw = window.localStorage.getItem("buscavet:preferences");
-                var prefs = raw ? JSON.parse(raw) : {};
-                var themeMode = prefs.theme === "dark" || prefs.theme === "light" || prefs.theme === "system" ? prefs.theme : "light";
-                var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-                var resolvedTheme = themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode;
-                var fontSize = prefs.fontSize === "small" || prefs.fontSize === "large" ? prefs.fontSize : "normal";
-                var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                var reducedMotion = Boolean(prefs.reducedMotion || prefersReduced);
-                var markerSize = prefs.markerSize === "compact" || prefs.markerSize === "large" ? prefs.markerSize : "normal";
-                var lang = prefs.language === "en" || prefs.language === "es" ? prefs.language : "pt-BR";
-                var root = document.documentElement;
-                root.dataset.theme = resolvedTheme;
-                root.dataset.themeMode = themeMode;
-                root.dataset.fontSize = fontSize;
-                root.dataset.reducedMotion = String(reducedMotion);
-                root.dataset.markerSize = markerSize;
-                root.lang = lang;
-                var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#0e1613" : "#f7f8f4");
-            } catch (e) {
-                // Keep safe defaults
-            }
-        })();
-    </script>
+    <script src="/js/theme-init.js"></script>
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
-    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
     <link rel="stylesheet" href="/css/styles.css">
-    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
     <script type="module" src="/js/main.js"></script>
 </head>
 <body>
@@ -320,7 +294,7 @@
         <input id="auth-email" name="email" type="email" required maxlength="180" placeholder="veterinario@clinica.com.br">
 
         <label for="auth-password">Senha</label>
-        <input id="auth-password" name="password" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres">
+        <input id="auth-password" name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="Mínimo de 10 caracteres">
 
         <p class="drawer-message" id="auth-modal-message" role="status" aria-live="polite"></p>
         <button type="submit" class="submit-button" id="submit-email-auth">Criar conta e ir para Vet Home</button>

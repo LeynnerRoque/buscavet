@@ -10,4 +10,12 @@ public record VetAccount(
         String provider,
         String providerSubject,
         Instant createdAt
-) {}
+) {
+    @Override
+    public String toString() {
+        return "VetAccount[id=" + id
+                + ", provider=" + provider
+                + ", passwordHash=[REDACTED]"
+                + ", createdAt=" + createdAt + "]";
+    }
+}

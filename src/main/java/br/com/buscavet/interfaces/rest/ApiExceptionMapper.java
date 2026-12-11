@@ -1,12 +1,12 @@
 package br.com.buscavet.interfaces.rest;
 
-import br.com.buscavet.application.exception.VetAlreadyExistsException;
 import br.com.buscavet.application.exception.GeocodingTimeoutException;
 import br.com.buscavet.application.exception.GeocodingUnavailableException;
 import br.com.buscavet.application.exception.LocationNotFoundException;
+import br.com.buscavet.application.exception.VetAlreadyExistsException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
@@ -14,8 +14,23 @@ import jakarta.ws.rs.ext.Provider;
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
     @Override
     public Response toResponse(RuntimeException exception) {
-        if (exception instanceof WebApplicationException webApplicationException) {
-            return webApplicationException.getResponse();
+        if (exception instanceof WebApplicationException webEx) {
+            Response original = webEx.getResponse();
+            int status = original != null ? original.getStatus() : 500;
+            if (original != null && original.hasEntity()) {
+                return original;
+            }
+            String message = (status >= 500)
+                    ? "An unexpected error occurred"
+                    : (webEx.getMessage() != null && !webEx.getMessage().isBlank()
+                            ? webEx.getMessage()
+                            : Response.Status.fromStatusCode(status) != null
+                                    ? Response.Status.fromStatusCode(status).getReasonPhrase()
+                                    : "Request error");
+            return Response.status(status)
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(new ApiError(message))
+                    .build();
         }
         if (exception instanceof VetAlreadyExistsException) {
             return error(Response.Status.CONFLICT, exception.getMessage());

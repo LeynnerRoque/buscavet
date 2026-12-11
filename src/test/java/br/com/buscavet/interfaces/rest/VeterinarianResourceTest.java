@@ -1,7 +1,10 @@
 package br.com.buscavet.interfaces.rest;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
+
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
@@ -11,6 +14,31 @@ import static org.hamcrest.Matchers.notNullValue;
 
 @QuarkusTest
 class VeterinarianResourceTest {
+
+    private record AuthSession(String sessionCookie, String csrfToken) {
+    }
+
+    private AuthSession registerTestVet(String prefix) {
+        String email = prefix + "+" + UUID.randomUUID().toString().substring(0, 8) + "@buscavet.test";
+        Response res = given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "fullName": "Dra. Teste Auth",
+                          "email": "%s",
+                          "password": "StrongTestPassword!2026"
+                        }
+                        """.formatted(email))
+                .when().post("/api/auth/register")
+                .then()
+                .statusCode(201)
+                .extract().response();
+        return new AuthSession(
+                res.getCookie(AuthResource.SESSION_COOKIE_NAME),
+                res.getCookie(AuthResource.CSRF_COOKIE_NAME)
+        );
+    }
+
     @Test
     void listsSeededVeterinarians() {
         given()
@@ -69,7 +97,42 @@ class VeterinarianResourceTest {
     }
 
     @Test
+    void rejectsAnonymousAndCrossUserMutations() {
+        given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "nome": "Anônimo",
+                          "crmv": "CRMV-SP ANON-001",
+                          "email": "anon@buscavet.test",
+                          "cidade": "Campinas",
+                          "latitude": -22.9,
+                          "longitude": -47.0,
+                          "especialidades": [1]
+                        }
+                        """)
+                .when().post("/api/veterinarians")
+                .then()
+                .statusCode(401);
+
+        given()
+                .when().delete("/api/veterinarians/1")
+                .then()
+                .statusCode(401);
+
+        AuthSession otherUser = registerTestVet("other-vet");
+        given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, otherUser.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, otherUser.csrfToken())
+                .header("X-CSRF-Token", otherUser.csrfToken())
+                .when().delete("/api/veterinarians/1")
+                .then()
+                .statusCode(403);
+    }
+
+    @Test
     void createsVeterinarianAndReturnsCreatedResource() {
+        AuthSession session = registerTestVet("create-vet");
         Long specialtyId = given()
                 .when().get("/api/specialties")
                 .then()
@@ -78,6 +141,9 @@ class VeterinarianResourceTest {
                 .extract().jsonPath().getLong("[0].id");
 
         Long createdId = given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, session.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, session.csrfToken())
+                .header("X-CSRF-Token", session.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -110,7 +176,12 @@ class VeterinarianResourceTest {
 
     @Test
     void rejectsDuplicateAndInvalidVeterinarianData() {
+        AuthSession session = registerTestVet("dup-vet");
+
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, session.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, session.csrfToken())
+                .header("X-CSRF-Token", session.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -128,6 +199,9 @@ class VeterinarianResourceTest {
                 .statusCode(409);
 
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, session.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, session.csrfToken())
+                .header("X-CSRF-Token", session.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -147,6 +221,8 @@ class VeterinarianResourceTest {
 
     @Test
     void updatesAndDeletesVeterinarian() {
+        AuthSession owner = registerTestVet("upd-owner");
+        AuthSession intruder = registerTestVet("upd-intruder");
         Long specialtyId = given()
                 .when().get("/api/specialties")
                 .then()
@@ -154,6 +230,9 @@ class VeterinarianResourceTest {
                 .extract().jsonPath().getLong("[0].id");
 
         Long createdId = given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, owner.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, owner.csrfToken())
+                .header("X-CSRF-Token", owner.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -172,7 +251,39 @@ class VeterinarianResourceTest {
                 .statusCode(201)
                 .extract().jsonPath().getLong("id");
 
+        // Terceiro não pode alterar nem excluir registro de outro usuário (BV-SEC-004)
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, intruder.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, intruder.csrfToken())
+                .header("X-CSRF-Token", intruder.csrfToken())
+                .contentType("application/json")
+                .body("""
+                        {
+                          "nome": "Dr. Sequestrado",
+                          "crmv": "CRMV-SP TEST-UPD",
+                          "email": "intruder@buscavet.test",
+                          "cidade": "Campinas",
+                          "latitude": -22.91,
+                          "longitude": -47.06,
+                          "especialidades": [%d]
+                        }
+                        """.formatted(specialtyId))
+                .when().put("/api/veterinarians/{id}", createdId)
+                .then()
+                .statusCode(403);
+
+        given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, intruder.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, intruder.csrfToken())
+                .header("X-CSRF-Token", intruder.csrfToken())
+                .when().delete("/api/veterinarians/{id}", createdId)
+                .then()
+                .statusCode(403);
+
+        given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, owner.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, owner.csrfToken())
+                .header("X-CSRF-Token", owner.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -194,6 +305,9 @@ class VeterinarianResourceTest {
                 .body("telefone", equalTo("(19) 96666-1111"));
 
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, owner.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, owner.csrfToken())
+                .header("X-CSRF-Token", owner.csrfToken())
                 .contentType("application/json")
                 .body("""
                         {
@@ -211,6 +325,9 @@ class VeterinarianResourceTest {
                 .statusCode(404);
 
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, owner.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, owner.csrfToken())
+                .header("X-CSRF-Token", owner.csrfToken())
                 .when().delete("/api/veterinarians/{id}", createdId)
                 .then()
                 .statusCode(204);
@@ -221,6 +338,9 @@ class VeterinarianResourceTest {
                 .statusCode(404);
 
         given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, owner.sessionCookie())
+                .cookie(AuthResource.CSRF_COOKIE_NAME, owner.csrfToken())
+                .header("X-CSRF-Token", owner.csrfToken())
                 .when().delete("/api/veterinarians/{id}", createdId)
                 .then()
                 .statusCode(404);

@@ -34,10 +34,23 @@ public class VetService {
         this.specialtyRepository = specialtyRepository;
     }
 
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 100;
+
     public List<VetResponse> findNearby(Double latitude, Double longitude, Double radiusKm) {
+        return findNearby(latitude, longitude, radiusKm, 0, DEFAULT_PAGE_SIZE);
+    }
+
+    public List<VetResponse> findNearby(Double latitude, Double longitude, Double radiusKm, Integer page, Integer size) {
+        int safePage = page == null ? 0 : Math.max(0, page);
+        int safeSize = size == null ? DEFAULT_PAGE_SIZE : Math.max(1, Math.min(size, MAX_PAGE_SIZE));
         List<Vet> vets = vetRepository.listAllVets();
         if (latitude == null || longitude == null) {
-            return vets.stream().map(this::toResponse).toList();
+            return vets.stream()
+                    .skip((long) safePage * safeSize)
+                    .limit(safeSize)
+                    .map(this::toResponse)
+                    .toList();
         }
         GeoLocation origin = new GeoLocation(latitude, longitude);
         double radius = radiusKm == null ? 20 : radiusKm;
@@ -45,6 +58,8 @@ public class VetService {
                 .filter(vet -> distanceKm(origin, new GeoLocation(vet.latitude(), vet.longitude())) <= radius)
                 .sorted(Comparator.comparingDouble(vet ->
                         distanceKm(origin, new GeoLocation(vet.latitude(), vet.longitude()))))
+                .skip((long) safePage * safeSize)
+                .limit(safeSize)
                 .map(this::toResponse)
                 .toList();
     }
@@ -60,7 +75,7 @@ public class VetService {
     }
 
     @Transactional
-    public VetResponse create(VetCreateRequest request) {
+    public VetResponse create(VetCreateRequest request, Long ownerAccountId) {
         validate(request);
         String crmv = request.crmv().trim();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
@@ -78,14 +93,20 @@ public class VetService {
                 request.latitude(),
                 request.longitude(),
                 normalizePhone(request.telefone()),
-                specialties);
+                specialties,
+                ownerAccountId);
         return toResponse(vetRepository.save(vet));
     }
 
     @Transactional
-    public Optional<VetResponse> update(long id, VetCreateRequest request) {
-        if (vetRepository.findById(id).isEmpty()) {
+    public Optional<VetResponse> update(long id, VetCreateRequest request, Long requesterAccountId, boolean isAdmin) {
+        Optional<Vet> existingOpt = vetRepository.findById(id);
+        if (existingOpt.isEmpty()) {
             return Optional.empty();
+        }
+        Vet existing = existingOpt.get();
+        if (!canModify(existing, requesterAccountId, isAdmin)) {
+            throw new jakarta.ws.rs.ForbiddenException("Sem permissão para alterar este cadastro");
         }
         validate(request);
         String crmv = request.crmv().trim();
@@ -103,13 +124,30 @@ public class VetService {
                 request.latitude(),
                 request.longitude(),
                 normalizePhone(request.telefone()),
-                specialties);
+                specialties,
+                existing.ownerAccountId());
         return Optional.of(toResponse(vetRepository.update(vet)));
     }
 
     @Transactional
-    public boolean delete(long id) {
+    public boolean delete(long id, Long requesterAccountId, boolean isAdmin) {
+        Optional<Vet> existingOpt = vetRepository.findById(id);
+        if (existingOpt.isEmpty()) {
+            return false;
+        }
+        if (!canModify(existingOpt.get(), requesterAccountId, isAdmin)) {
+            throw new jakarta.ws.rs.ForbiddenException("Sem permissão para remover este cadastro");
+        }
         return vetRepository.deleteById(id);
+    }
+
+    private static boolean canModify(Vet vet, Long requesterAccountId, boolean isAdmin) {
+        if (isAdmin) {
+            return true;
+        }
+        return requesterAccountId != null
+                && vet.ownerAccountId() != null
+                && vet.ownerAccountId().equals(requesterAccountId);
     }
 
     private List<Specialty> resolveSpecialties(List<Long> specialtyIds) {
