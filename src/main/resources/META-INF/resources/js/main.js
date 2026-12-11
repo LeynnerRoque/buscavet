@@ -10,10 +10,11 @@ import { VetDrawerMenuView } from "./ui/VetDrawerMenuView.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SearchBarView } from "./ui/SearchBarView.js";
 import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
+import { trapFocusInContainer } from "./ui/FocusTrap.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
-const TOKEN_KEY = "buscavet:auth-token";
+const LEGACY_TOKEN_KEY = "buscavet:auth-token";
 
 const preferences = new UserPreferencesService();
 const i18n = new I18nService();
@@ -374,6 +375,13 @@ async function locateAndLoad({ returningToUser = false } = {}) {
 }
 
 function initAuthModal() {
+    // Limpa eventual token legado de localStorage (sessão mantida exclusivamente em cookie HttpOnly)
+    try {
+        window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    } catch {
+        // Ignore storage errors
+    }
+
     const modal = document.querySelector("#vet-auth-modal");
     const backdrop = document.querySelector("#auth-modal-backdrop");
     const openBtn = document.querySelector("#open-auth-modal");
@@ -388,11 +396,7 @@ function initAuthModal() {
     const msgEl = document.querySelector("#auth-modal-message");
 
     let isLoginMode = false;
-
-    const getAuthHeaders = () => {
-        const token = window.localStorage.getItem(TOKEN_KEY);
-        return token ? { Authorization: `Bearer ${token}` } : {};
-    };
+    let lastTrigger = openBtn;
 
     const syncLabels = () => {
         titleEl.textContent = isLoginMode
@@ -409,10 +413,10 @@ function initAuthModal() {
         modal.querySelector('[data-provider-label="email"]').textContent = `${verb} e-mail`;
     };
 
-    const openModal = async () => {
+    const openModal = async (trigger = openBtn) => {
+        lastTrigger = trigger ?? openBtn;
         try {
             const me = await fetch("/api/auth/me", {
-                headers: getAuthHeaders(),
                 credentials: "include"
             });
             if (me.ok) {
@@ -426,17 +430,29 @@ function initAuthModal() {
         modal.hidden = false;
         backdrop.hidden = false;
         document.body.classList.add("drawer-open");
+        closeBtn?.focus();
     };
 
     const closeModal = () => {
+        if (modal.hidden) return;
         modal.hidden = true;
         backdrop.hidden = true;
         document.body.classList.remove("drawer-open");
+        lastTrigger?.focus();
     };
 
-    openBtn?.addEventListener("click", openModal);
+    openBtn?.addEventListener("click", () => openModal(openBtn));
     closeBtn?.addEventListener("click", closeModal);
     backdrop?.addEventListener("click", closeModal);
+    document.addEventListener("keydown", (event) => {
+        if (modal.hidden) return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            closeModal();
+            return;
+        }
+        trapFocusInContainer(event, modal);
+    });
 
     toggleModeBtn?.addEventListener("click", () => {
         isLoginMode = !isLoginMode;
@@ -454,7 +470,8 @@ function initAuthModal() {
     modal?.querySelectorAll(".auth-provider-btn[data-provider]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const provider = btn.dataset.provider;
-            window.location.assign(`/api/auth/oidc/${provider}/start`);
+            if (provider !== "google" && provider !== "microsoft") return;
+            window.location.assign(`/api/auth/oidc/${encodeURIComponent(provider)}/start`);
         });
     });
 
@@ -493,9 +510,6 @@ function initAuthModal() {
                 return;
             }
 
-            if (data.token) {
-                window.localStorage.setItem(TOKEN_KEY, data.token);
-            }
             window.location.assign("/vet-home.html");
         } catch {
             msgEl.textContent = "Erro de conexão ao autenticar. Tente novamente.";
@@ -508,7 +522,12 @@ function initAuthModal() {
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("authRequired") === "1" || params.get("authError")) {
-        if (params.get("authError")) {
+        const authError = params.get("authError");
+        if (authError === "oidc_email_unverified") {
+            msgEl.textContent = "O provedor não confirmou a verificação do seu e-mail.";
+        } else if (authError === "account_provider_conflict") {
+            msgEl.textContent = "Já existe uma conta cadastrada com outro método de acesso.";
+        } else if (authError) {
             msgEl.textContent = "Não foi possível concluir o login social. Tente novamente ou use e-mail e senha.";
         }
         openModal();

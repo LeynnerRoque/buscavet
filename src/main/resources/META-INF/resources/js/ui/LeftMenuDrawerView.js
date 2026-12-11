@@ -1,12 +1,13 @@
 import { trapFocusInContainer } from "./FocusTrap.js";
 
 export class LeftMenuDrawerView {
-    constructor({ root, backdrop, openButton, i18n, onOpenSettings, onBeforeOpen, onVisibilityChange }) {
+    constructor({ root, backdrop, openButton, i18n, onOpenSettings, onAction, onBeforeOpen, onVisibilityChange }) {
         this.root = root;
         this.backdrop = backdrop;
         this.openButton = openButton;
         this.i18n = i18n;
         this.onOpenSettings = onOpenSettings;
+        this.onAction = onAction;
         this.onBeforeOpen = onBeforeOpen;
         this.onVisibilityChange = onVisibilityChange;
         this.closeButton = root.querySelector("#close-left-menu");
@@ -22,6 +23,10 @@ export class LeftMenuDrawerView {
                 if (action === "settings") {
                     this.close({ restoreFocus: false });
                     this.onOpenSettings?.(this.openButton);
+                    return;
+                }
+                if (this.onAction?.(action, button) === true) {
+                    this.close({ restoreFocus: false });
                     return;
                 }
                 const key = `menu.placeholder.${action}`;
