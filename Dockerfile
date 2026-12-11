@@ -19,6 +19,11 @@ FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba8
 ENV LANGUAGE='en_US:en'
 WORKDIR /deployments
 
+# Aplica correções de segurança de pacotes do sistema operacional (ex.: CVE-2026-136270 em glibc/libc6) sem pacotes extras
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build --chown=185:185 /project/target/quarkus-app/lib/ /deployments/lib/
 COPY --from=build --chown=185:185 /project/target/quarkus-app/*.jar /deployments/
 COPY --from=build --chown=185:185 /project/target/quarkus-app/app/ /deployments/app/
