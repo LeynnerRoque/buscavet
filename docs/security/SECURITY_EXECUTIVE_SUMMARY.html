@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BuscaVet — Resumo Executivo da Auditoria de Segurança</title>
+  <style>
+    :root {
+      --bg: #f7f8f4;
+      --surface: #ffffff;
+      --text: #172e2a;
+      --muted: #526965;
+      --green: #1d7b62;
+      --border: #d9e3df;
+      --crit: #991b1b; --crit-bg: #fee2e2;
+      --high: #9a3412; --high-bg: #ffedd5;
+      --med: #854d0e; --med-bg: #fef9c3;
+      --low: #1e40af; --low-bg: #dbeafe;
+      --info: #374151; --info-bg: #f3f4f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 20px 56px; }
+    header {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 24px 28px; margin-bottom: 20px; border-left: 6px solid var(--crit);
+    }
+    header h1 { margin: 0 0 6px; font-size: 24px; }
+    .meta { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 16px; }
+    .verdict {
+      margin-top: 14px; display: inline-block; padding: 6px 12px; border-radius: 999px;
+      background: var(--crit-bg); color: var(--crit); font-weight: 700; font-size: 13px;
+    }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 22px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; text-align: center;
+    }
+    .kpi strong { display: block; font-size: 30px; line-height: 1.1; }
+    .kpi span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+    .kpi.crit strong { color: var(--crit); }
+    .kpi.high strong { color: var(--high); }
+    .kpi.med strong { color: var(--med); }
+    .kpi.low strong { color: var(--low); }
+    section {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 22px 24px; margin-bottom: 18px;
+    }
+    section h2 { margin: 0 0 14px; font-size: 18px; color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #f2f5f3; font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--muted); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .b-crit { background: var(--crit-bg); color: var(--crit); }
+    .b-high { background: var(--high-bg); color: var(--high); }
+    .b-med { background: var(--med-bg); color: var(--med); }
+    .b-low { background: var(--low-bg); color: var(--low); }
+    .b-info { background: var(--info-bg); color: var(--info); }
+    code { background: #eef3f1; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>BuscaVet — Resumo Executivo de Auditoria de Segurança</h1>
+      <div class="meta">
+        <span><strong>Branch / Commit:</strong> <code>main</code> @ <code>6bedb25</code></span>
+        <span><strong>Data:</strong> 2026-12-10</span>
+        <span><strong>Escopo:</strong> Backend Java 21/Quarkus 4, Frontend ES Modules, Vet Home, Base Nacional &amp; Infra</span>
+      </div>
+      <div class="verdict">PARECER: NÃO RECOMENDADA PARA DISPONIBILIZAÇÃO PÚBLICA (BLOQUEADORES P0/P1)</div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi crit"><strong>4</strong><span>Críticos</span></div>
+      <div class="kpi high"><strong>7</strong><span>Altos</span></div>
+      <div class="kpi med"><strong>8</strong><span>Médios</span></div>
+      <div class="kpi low"><strong>3</strong><span>Baixos</span></div>
+      <div class="kpi"><strong>2</strong><span>Informativos</span></div>
+    </div>
+
+    <section>
+      <h2>Achados Críticos e Altos Prioritários (P0 / P1)</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Severidade</th><th>CVSS 4.0</th><th>Achado</th><th>Localização</th><th>Prioridade</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>BV-SEC-001</code></td><td><span class="badge b-crit">Crítico</span></td><td>9.8</td><td>Account Takeover sem autenticação via <code>POST /api/auth/oidc/exchange</code></td><td><code>AuthResource.java:67-73</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-002</code></td><td><span class="badge b-crit">Crítico</span></td><td>9.3</td><td>Chave <code>jwt-secret</code> hardcoded como fallback no repositório público</td><td><code>application.properties:36</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-003</code></td><td><span class="badge b-crit">Crítico</span></td><td>9.3</td><td>Stored XSS na Vet Home via <code>innerHTML</code> + token em <code>localStorage</code></td><td><code>vet-home.js:101-106, 384-398</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-004</code></td><td><span class="badge b-crit">Crítico</span></td><td>9.1</td><td>CRUD legado <code>POST/PUT/DELETE /api/veterinarians</code> sem autenticação</td><td><code>VetResource.java:61-88</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-005</code></td><td><span class="badge b-high">Alto</span></td><td>7.8</td><td><code>POST /api/establishments/reload</code> administrativo sem autenticação (BFLA/DoS)</td><td><code>VeterinaryEstablishmentResource.java:102-107</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-006</code></td><td><span class="badge b-high">Alto</span></td><td>7.5</td><td>Senha em texto puro e hash BCrypt registrados em logs</td><td><code>AuthService.java:44, 66</code></td><td><strong>P0</strong></td></tr>
+          <tr><td><code>BV-SEC-007</code></td><td><span class="badge b-high">Alto</span></td><td>7.7</td><td>18 chaves OIDC ignoradas no Quarkus 4 (<code>named.*</code>) + vínculo sem <code>email_verified</code></td><td><code>application.properties:44-66</code></td><td><strong>P1</strong></td></tr>
+          <tr><td><code>BV-SEC-008</code></td><td><span class="badge b-high">Alto</span></td><td>7.4</td><td>Cookie sem <code>Secure</code>/<code>Max-Age</code> e logout sem revogação server-side</td><td><code>AuthResource.java:113-166</code></td><td><strong>P1</strong></td></tr>
+          <tr><td><code>BV-SEC-009</code></td><td><span class="badge b-high">Alto</span></td><td>7.1</td><td>CORS com <code>origins=*</code> + credenciais e propriedade inválida no Quarkus 4</td><td><code>application.properties:79-83</code></td><td><strong>P1</strong></td></tr>
+          <tr><td><code>BV-SEC-010</code></td><td><span class="badge b-high">Alto</span></td><td>7.2</td><td>Ausência de rate limiting em login, registro, chamados públicos e Nominatim</td><td><code>AuthResource</code> / <code>VetAccountResource</code> / <code>GeocodingResource</code></td><td><strong>P1</strong></td></tr>
+          <tr><td><code>BV-SEC-011</code></td><td><span class="badge b-high">Alto</span></td><td>6.9</td><td>Ausência total de headers HTTP de segurança (CSP, HSTS, clickjacking, cache)</td><td>Global HTTP</td><td><strong>P1</strong></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Resumo dos Achados Médios e Baixos (P2 / P3)</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Severidade</th><th>Achado</th><th>Prioridade</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>BV-SEC-012</code></td><td><span class="badge b-med">Médio</span></td><td>Swagger UI e OpenAPI permanentemente expostos em produção (<code>always-include=true</code>)</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-013</code></td><td><span class="badge b-med">Médio</span></td><td>Logs <code>DEBUG</code> de OIDC ativos permanentemente em produção</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-014</code></td><td><span class="badge b-med">Médio</span></td><td>Exposição excessiva de dados pessoais e ausência de paginação em rotas públicas</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-015</code></td><td><span class="badge b-med">Médio</span></td><td>Senha mínima de 6 chars, enumeração de contas, validação fraca e NPE em <code>PATCH</code></td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-016</code></td><td><span class="badge b-med">Médio</span></td><td>Carregamento de <code>maplibre-gl@5.3.0</code> via <code>unpkg.com</code> sem SRI</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-017</code></td><td><span class="badge b-med">Médio</span></td><td>Falta de validação de protocolo <code>http(s):</code> em <code>est.website</code> no frontend</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-018</code></td><td><span class="badge b-med">Médio</span></td><td><code>Dockerfile</code> com <code>git clone</code> de HEAD mutável, <code>-DskipTests</code> e tag sem digest</td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-019</code></td><td><span class="badge b-med">Médio</span></td><td>CSV Formula Injection (31 registros com <code>+</code>/<code>@</code>) e DOM XSS no <code>audit_viewer.html</code></td><td>P2</td></tr>
+          <tr><td><code>BV-SEC-020</code></td><td><span class="badge b-low">Baixo</span></td><td>Autorização manual (fail-open) em recursos REST em vez de Quarkus Security declarativo</td><td>P3</td></tr>
+          <tr><td><code>BV-SEC-021</code></td><td><span class="badge b-low">Baixo</span></td><td>Ausência de Foreign Keys/Cascade e <code>schema-management.strategy=update</code> em produção</td><td>P3</td></tr>
+          <tr><td><code>BV-SEC-022</code></td><td><span class="badge b-low">Baixo</span></td><td>CI sem scanners SAST/SCA/secret-scanning e <code>h2</code> no escopo de compilação</td><td>P3</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Controles Positivos Confirmados</h2>
+      <ul>
+        <li>Consultas JPA/Panache e scripts SQL/Python utilizam exclusivamente parâmetros preparados (zero SQL Injection identificado).</li>
+        <li>Endpoints externos (Nominatim/Overpass) usam URLs fixas/configuradas no servidor com codificação/validação numérica.</li>
+        <li>Container runtime executa como usuário não-root (<code>USER 185</code>).</li>
+        <li>Nenhum arquivo <code>.env</code> ou chave privada versionada foi encontrado no histórico Git.</li>
+        <li>Módulo de calibração geográfica preserva coordenadas originais, valida limites do Brasil e suporta rollback verificado por SHA-256.</li>
+      </ul>
+    </section>
+
+    <footer>
+      Relatório técnico completo em <code>docs/security/SECURITY_AUDIT_REPORT.md</code> • Inventário em <code>SECURITY_FINDINGS.csv</code> • Plano em <code>SECURITY_REMEDIATION_PLAN.md</code> • Checklist em <code>SECURITY_TEST_CHECKLIST.md</code>
+    </footer>
+  </div>
+</body>
+</html>
