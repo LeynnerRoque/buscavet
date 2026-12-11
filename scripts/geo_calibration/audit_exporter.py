@@ -256,15 +256,15 @@ def export_audit_visual_assets(
 
 
 def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[str, Any]) -> str:
-    payload = json.dumps({"layers": layers, "summary": summary}, ensure_ascii=False)
+    payload = json.dumps({"layers": layers, "summary": summary}, ensure_ascii=False).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>BuscaVet — Auditoria Cartográfica de Calibração por Entrada Física</title>
-  <link href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" rel="stylesheet" />
-  <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous" />
+  <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
   <style>
     :root {{
       --bg: #f7f8f4;
@@ -397,6 +397,20 @@ def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[s
     const nat = AUDIT_DATA.summary.national;
     const reviewDecisions = {{}};
 
+    function escapeHtml(value) {{
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }}
+
+    function safeStatusClass(status) {{
+      const allowed = ['CONFIRMED_ENTRY', 'ESTIMATED_ENTRY', 'MANUAL_REVIEW', 'ADDRESS_LOCATION', 'ORIGINAL_LOCATION'];
+      return allowed.includes(status) ? status : 'ORIGINAL_LOCATION';
+    }}
+
     const statsGrid = document.getElementById('statsGrid');
     [
       ['Confirmadas', nat.confirmed_entry],
@@ -406,7 +420,11 @@ def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[s
     ].forEach(([label, val]) => {{
       const el = document.createElement('div');
       el.className = 'stat-card';
-      el.innerHTML = `<strong>${{Number(val).toLocaleString('pt-BR')}}</strong><span>${{label}}</span>`;
+      const strong = document.createElement('strong');
+      strong.textContent = Number(val).toLocaleString('pt-BR');
+      const span = document.createElement('span');
+      span.textContent = label;
+      el.append(strong, span);
       statsGrid.appendChild(el);
     }});
 
@@ -470,21 +488,38 @@ def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[s
       const p = f.properties;
       const box = document.getElementById('inspector');
       box.style.display = 'block';
-      box.innerHTML = `
-        <h3>${{p.nome || p.id_interno}}</h3>
-        <dl>
-          <dt>ID Interno</dt><dd>${{p.id_interno}}</dd>
-          <dt>Status</dt><dd><span class="badge ${{p.geo_status}}">${{p.geo_status}}</span></dd>
-          <dt>Confiança</dt><dd>${{p.geo_confidence}}</dd>
-          <dt>Tipo Entrada</dt><dd>${{p.entry_type}}</dd>
-          <dt>Fonte</dt><dd>${{p.geo_source}}</dd>
-          <dt>Método</dt><dd>${{p.calibration_method}}</dd>
-          <dt>Deslocamento</dt><dd>${{p.distance_from_original_meters}} m</dd>
-          <dt>Via Conectada</dt><dd>${{p.road_connected ? (p.nearest_road_name || p.road_connection_type) : 'Não verificada'}}</dd>
-          <dt>Endereço</dt><dd>${{p.endereco || '—'}}</dd>
-          <dt>Motivo</dt><dd>${{p.decision_reason || '—'}}</dd>
-        </dl>
-      `;
+      box.replaceChildren();
+
+      const heading = document.createElement('h3');
+      heading.textContent = p.nome || p.id_interno || '';
+      const dl = document.createElement('dl');
+
+      const addRow = (label, value, isBadge = false) => {{
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        if (isBadge) {{
+          const badge = document.createElement('span');
+          badge.className = `badge ${{safeStatusClass(value)}}`;
+          badge.textContent = String(value ?? '');
+          dd.appendChild(badge);
+        }} else {{
+          dd.textContent = String(value ?? '—');
+        }}
+        dl.append(dt, dd);
+      }};
+
+      addRow('ID Interno', p.id_interno);
+      addRow('Status', p.geo_status, true);
+      addRow('Confiança', p.geo_confidence);
+      addRow('Tipo Entrada', p.entry_type);
+      addRow('Fonte', p.geo_source);
+      addRow('Método', p.calibration_method);
+      addRow('Deslocamento', `${{p.distance_from_original_meters}} m`);
+      addRow('Via Conectada', p.road_connected ? (p.nearest_road_name || p.road_connection_type) : 'Não verificada');
+      addRow('Endereço', p.endereco || '—');
+      addRow('Motivo', p.decision_reason || '—');
+      box.append(heading, dl);
     }}
 
     function recordReview(idInterno, action) {{
@@ -497,7 +532,7 @@ def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[s
       const st = document.getElementById('statusFilter').value;
       const uf = document.getElementById('ufFilter').value;
       const listEl = document.getElementById('caseList');
-      listEl.innerHTML = '';
+      listEl.replaceChildren();
 
       const filtered = layers.original_establishments.features.filter(f => {{
         const p = f.properties;
@@ -511,19 +546,47 @@ def _render_audit_viewer_html(layers: Dict[str, Dict[str, Any]], summary: Dict[s
         const rev = reviewDecisions[p.id_interno];
         const card = document.createElement('div');
         card.className = 'case-item';
-        card.innerHTML = `
-          <div class="case-title">${{p.nome || p.id_interno}}</div>
-          <div class="case-meta">
-            <span class="badge ${{p.geo_status}}">${{p.geo_status}}</span>
-            <span>${{p.municipio}} / ${{p.uf}}</span>
-            <span>${{p.distance_from_original_meters}} m</span>
-            ${{rev ? `<strong>Revisão: ${{rev.action}}</strong>` : ''}}
-          </div>
-          <div class="review-bar">
-            <button class="secondary" data-act="APPROVE_CANDIDATE">Aprovar entrada</button>
-            <button class="secondary" data-act="KEEP_ORIGINAL">Manter original</button>
-          </div>
-        `;
+
+        const title = document.createElement('div');
+        title.className = 'case-title';
+        title.textContent = p.nome || p.id_interno || '';
+
+        const meta = document.createElement('div');
+        meta.className = 'case-meta';
+
+        const badge = document.createElement('span');
+        badge.className = `badge ${{safeStatusClass(p.geo_status)}}`;
+        badge.textContent = String(p.geo_status ?? '');
+
+        const place = document.createElement('span');
+        place.textContent = `${{p.municipio || ''}} / ${{p.uf || ''}}`;
+
+        const dist = document.createElement('span');
+        dist.textContent = `${{p.distance_from_original_meters}} m`;
+
+        meta.append(badge, place, dist);
+        if (rev) {{
+          const revEl = document.createElement('strong');
+          revEl.textContent = `Revisão: ${{rev.action}}`;
+          meta.appendChild(revEl);
+        }}
+
+        const reviewBar = document.createElement('div');
+        reviewBar.className = 'review-bar';
+
+        const approveBtn = document.createElement('button');
+        approveBtn.className = 'secondary';
+        approveBtn.dataset.act = 'APPROVE_CANDIDATE';
+        approveBtn.textContent = 'Aprovar entrada';
+
+        const keepBtn = document.createElement('button');
+        keepBtn.className = 'secondary';
+        keepBtn.dataset.act = 'KEEP_ORIGINAL';
+        keepBtn.textContent = 'Manter original';
+
+        reviewBar.append(approveBtn, keepBtn);
+        card.append(title, meta, reviewBar);
+
         card.addEventListener('click', (e) => {{
           if (e.target.dataset && e.target.dataset.act) {{
             e.stopPropagation();
