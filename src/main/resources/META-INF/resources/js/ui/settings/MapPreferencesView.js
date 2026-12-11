@@ -141,7 +141,10 @@ export class MapPreferencesView {
         btn.setAttribute("aria-checked", String(checked));
         btn.setAttribute("aria-labelledby", `${id}-label`);
         btn.setAttribute("aria-describedby", `${id}-desc`);
-        btn.innerHTML = '<span class="settings-switch-thumb" aria-hidden="true"></span>';
+        const thumb = document.createElement("span");
+        thumb.className = "settings-switch-thumb";
+        thumb.setAttribute("aria-hidden", "true");
+        btn.appendChild(thumb);
         btn.addEventListener("click", onToggle);
 
         row.append(copy, btn);

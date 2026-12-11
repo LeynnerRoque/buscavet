@@ -504,7 +504,11 @@ export class MapView {
         element.title = title;
         element.setAttribute("role", "img");
         element.setAttribute("aria-label", title);
-        element.innerHTML = '<span class="user-location-pulse"></span><span class="user-location-pin"></span>';
+        const pulse = document.createElement("span");
+        pulse.className = "user-location-pulse";
+        const pin = document.createElement("span");
+        pin.className = "user-location-pin";
+        element.append(pulse, pin);
 
         this.userMarker = new maplibregl.Marker({ element, anchor: "center", draggable: true })
             .setLngLat([location.longitude, location.latitude])
