@@ -3,7 +3,8 @@
 - **Sistema:** BuscaVet (Java 21 / Quarkus 4.0.1, Arquitetura Hexagonal, Frontend ES Modules + MapLibre GL 5.3.0, Base Nacional CSV + Módulo de Calibração Geográfica Python 3.13)
 - **Data de Conclusão:** 2026-12-11
 - **Linha de Base Auditada:** `main` @ `6bedb25` (`dev` e `prod` @ `4ff6fe3`)
-- **Cadeia de Integração Executada:** `fix/security-hardening` → `dev` → `main` → `prod` (local, validada em todas as 4 branches, **sem deploy automático e sem push remoto** aguardando autorização)
+- **Branch de Trabalho Atual:** `fix/security-production-readiness` (ver [`SECURITY_PRODUCTION_READINESS_REPORT.md`](./SECURITY_PRODUCTION_READINESS_REPORT.md) para fechamento técnico das 6 pendências: Redis Lua distribuído, Flyway + FKs PostgreSQL, Docker SHA-256 digests, ADR `HttpAuthenticationMechanism`, testes negativos OIDC/JWT e pipeline DevSecOps CI)
+- **Status de `prod`:** Congelada (`070b5c3`) sem deploy até validações externas (CI/Docker/Testcontainers/OIDC HTTPS/ZAP) e aprovação formal do [`PRODUCTION_ENVIRONMENT_CHECKLIST.md`](./PRODUCTION_ENVIRONMENT_CHECKLIST.md)
 - **Integridade de Dados:** Base nacional (`data/national/buscavet_estabelecimentos.csv` — 48.276 estabelecimentos) e relatórios de calibração geográfica preservados **100% intactos**
 
 ---
