@@ -1,0 +1,50 @@
+-- ============================================================================
+-- BuscaVet — Flyway V2: Integridade Referencial (FKs) e Índices de Segurança
+-- ATENÇÃO: Em bancos PostgreSQL pré-existentes, execute previamente o script
+-- somente leitura scripts/db/pre_migration_integrity_check.sql antes de aplicar V2.
+-- Esta migração NUNCA exclui dados automaticamente.
+-- ============================================================================
+
+-- Garante coluna owner_account_id em bancos legados criados antes do hardening (BV-SEC-004)
+ALTER TABLE vets ADD COLUMN IF NOT EXISTS owner_account_id BIGINT;
+
+-- Índices operacionais e de segurança
+CREATE INDEX IF NOT EXISTS idx_vet_est_lat_lng ON veterinary_establishments (latitude, longitude);
+CREATE INDEX IF NOT EXISTS idx_vet_est_type ON veterinary_establishments (type);
+CREATE INDEX IF NOT EXISTS idx_vet_est_open24h ON veterinary_establishments (open_24_hours);
+CREATE INDEX IF NOT EXISTS idx_vet_accounts_provider_subject ON vet_accounts (provider, provider_subject);
+CREATE INDEX IF NOT EXISTS idx_vet_profiles_account_id ON vet_profiles (account_id);
+CREATE INDEX IF NOT EXISTS idx_vet_service_requests_profile_id ON vet_service_requests (vet_profile_id);
+CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires_at ON revoked_session_tokens (expires_at);
+CREATE INDEX IF NOT EXISTS idx_vets_owner_account_id ON vets (owner_account_id);
+
+-- Chaves Estrangeiras com regras explícitas de domínio:
+-- 1. Perfil profissional pertence exclusivamente a uma conta: ON DELETE CASCADE
+ALTER TABLE vet_profiles
+    ADD CONSTRAINT fk_vet_profiles_account
+    FOREIGN KEY (account_id) REFERENCES vet_accounts (id)
+    ON DELETE CASCADE ON UPDATE NO ACTION;
+
+-- 2. Solicitações de atendimento pertencem ao perfil profissional: ON DELETE CASCADE
+--    Alinhado à exclusão transacional em VetAccountManagementService#deleteMyProfile
+ALTER TABLE vet_service_requests
+    ADD CONSTRAINT fk_vet_service_requests_profile
+    FOREIGN KEY (vet_profile_id) REFERENCES vet_profiles (id)
+    ON DELETE CASCADE ON UPDATE NO ACTION;
+
+-- 3. Diretório legado vets pode manter registros sem conta associada (seeds): ON DELETE SET NULL
+ALTER TABLE vets
+    ADD CONSTRAINT fk_vets_owner_account
+    FOREIGN KEY (owner_account_id) REFERENCES vet_accounts (id)
+    ON DELETE SET NULL ON UPDATE NO ACTION;
+
+-- 4. Associação N:N vet_specialties: CASCADE no vet, RESTRICT na especialidade em uso
+ALTER TABLE vet_specialties
+    ADD CONSTRAINT fk_vet_specialties_vet
+    FOREIGN KEY (vet_id) REFERENCES vets (id)
+    ON DELETE CASCADE ON UPDATE NO ACTION;
+
+ALTER TABLE vet_specialties
+    ADD CONSTRAINT fk_vet_specialties_specialty
+    FOREIGN KEY (specialty_id) REFERENCES specialties (id)
+    ON DELETE RESTRICT ON UPDATE NO ACTION;
