@@ -81,6 +81,16 @@ public class RateLimitFilter implements ContainerRequestFilter {
         String clientKey = resolveClientIp(requestContext);
         RateLimiter.Decision decision = rateLimiter.tryConsume(bucket + ":" + clientKey, limit, WINDOW_SECONDS);
         if (!decision.allowed()) {
+            if (decision.backendUnavailable()) {
+                requestContext.abortWith(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                        .header("Retry-After", String.valueOf(decision.retryAfterSeconds()))
+                        .type(MediaType.APPLICATION_JSON)
+                        .entity(Map.of(
+                                "message", "Serviço de proteção temporariamente indisponível. Tente novamente em instantes.",
+                                "retryAfterSeconds", decision.retryAfterSeconds()))
+                        .build());
+                return;
+            }
             requestContext.abortWith(Response.status(429)
                     .header("Retry-After", String.valueOf(decision.retryAfterSeconds()))
                     .type(MediaType.APPLICATION_JSON)
