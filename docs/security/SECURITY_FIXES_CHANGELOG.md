@@ -1,7 +1,7 @@
 # Changelog de Correções de Segurança — BuscaVet (`fix/security-hardening`)
 
-- **Branch base preservada:** `main` (`6bedb25`)
-- **Branch de correção:** `fix/security-hardening`
+- **Branch base original:** `main` (`6bedb25`) / `dev` e `prod` (`4ff6fe3`)
+- **Branches integradas e validadas:** `fix/security-hardening` → `dev` → `main` → `prod` (sem deploy automático; detalhes em [`SECURITY_BRANCH_INTEGRATION.md`](./SECURITY_BRANCH_INTEGRATION.md))
 - **Data:** 2026-12-11
 - **Integridade preservada:** Arquitetura hexagonal, Java 21, Quarkus 4.0.1, identidade visual, contratos legítimos da API pública, base nacional `data/national/buscavet_estabelecimentos.csv` e resultados da calibração geográfica mantidos intactos.
 
@@ -47,10 +47,12 @@
   - `src/main/java/br/com/buscavet/infrastructure/persistence/jpa/mappers/VetMapper.java`
   - `src/main/java/br/com/buscavet/application/service/VetService.java`
   - `src/main/java/br/com/buscavet/interfaces/rest/VetResource.java`
+  - `src/main/resources/META-INF/resources/js/services/VeterinarianApiService.js`
 - **Mudança implementada:**
   - Adicionado campo `ownerAccountId` ao domínio/entidade `Vet`.
   - `POST /api/veterinarians` exige autenticação (`401` para anônimos) e associa o registro ao `accountId` autenticado.
   - `PUT /api/veterinarians/{id}` e `DELETE /api/veterinarians/{id}` exigem que o chamador seja o proprietário do registro ou possua papel `ADMIN` (`403 Forbidden` para terceiros).
+  - Atualizado `VeterinarianApiService#createVeterinarian` para enviar `credentials: "include"` e `X-CSRF-Token` a partir do cookie `BUSCAVET_CSRF`.
 
 ---
 

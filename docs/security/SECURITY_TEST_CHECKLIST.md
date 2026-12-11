@@ -56,6 +56,6 @@ Status atualizado após a implementação do pacote de correções na branch **`
 - [x] **Rate limiting:** rajada acima do limite em `POST /api/auth/login` retorna `429 Too Many Requests` + `Retry-After` (`AdminReloadAndRateLimitSecurityTest`).
 - [x] **Produção limpa:** `quarkus.swagger-ui.always-include=false` fora de `%dev` e `io.quarkus.oidc` configurado em `INFO` por padrão.
 - [x] **Integridade de exclusão de perfil:** `DELETE /api/vet-portal/me/profile` remove solicitações vinculadas transacionalmente (`SecurityHardeningTest`).
-- [x] **Build e suítes automatizadas:** `./mvnw verify -B` (34/34 testes) e `pytest tests/test_geo_calibration.py -v` (15/15 testes) aprovados sem regressões.
+- [x] **Build e suítes automatizadas nas 4 branches (`fix/security-hardening`, `dev`, `main`, `prod`):** `./mvnw clean verify -B` (35/35 testes), `pytest tests/test_geo_calibration.py -v` (15/15 testes) e validação Node.js ESM/i18n/SRI (22 JS / 3 JSON / 2 HTML) aprovados sem regressões.
 - [ ] **Scanners SAST/SCA/DAST externos (Trivy, Gitleaks, Semgrep, OWASP ZAP baseline):** executar em pipeline CI e ambiente de homologação HTTPS antes da publicação em produção.
 - [ ] **Pinagem de digests SHA-256 no `Dockerfile` e migração controlada para Flyway/FKs em PostgreSQL:** agendar para janela de infraestrutura/banco.

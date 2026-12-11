@@ -1,23 +1,24 @@
 # Relatório de Validação de Segurança — BuscaVet (`fix/security-hardening`)
 
 - **Data da Validação:** 2026-12-11
-- **Branch Validada:** `fix/security-hardening` (baseada em `main` @ `6bedb25`, sem merge na `main`)
-- **Ambiente de Execução:** Windows, OpenJDK 21.0.13 (Eclipse Adoptium), Quarkus 4.0.1, Python 3.13.7 + pytest 9.2.0
+- **Branches Validadas:** `fix/security-hardening` (`f4dec1b`), `dev` (`01e009c`), `main` (`83d516c`), `prod` (`8cfbeef`) — todas locais, sem deploy automático
+- **Ambiente de Execução:** Windows, OpenJDK 21.0.13 (Eclipse Adoptium), Quarkus 4.0.1, Python 3.13.7 + pytest 9.2.0, Node.js v22.18.0
 
 ---
 
-## 1. Resumo dos Testes Executados
+## 1. Resumo dos Testes Executados (Idêntico nas 4 Branches)
 
 | Suíte / Comando | Escopo | Executados | Aprovados | Falhas | Erros | Ignorados | Resultado |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :---: |
-| `.\mvnw.cmd verify -B` | Backend completo (domínio, CSV nacional, Overpass, REST, segurança e empacotamento Quarkus) | **34** | **34** | 0 | 0 | 0 | **APROVADO** |
+| `.\mvnw.cmd clean verify -B` | Backend completo (domínio, CSV nacional, Overpass, REST, segurança, E2E portal e empacotamento Quarkus) | **35** | **35** | 0 | 0 | 0 | **APROVADO** |
 | `py -3.13 -m pytest tests/test_geo_calibration.py -v` | Calibração geográfica + XSS/SRI em `audit_viewer.html` + neutralização de fórmulas CSV/XLSX | **15** | **15** | 0 | 0 | 0 | **APROVADO** |
-| **Total Geral** | **Java/Quarkus + Python** | **49** | **49** | **0** | **0** | **0** | **100% APROVADO** |
+| `node check_frontend.mjs` (Node v22.18.0) | Sintaxe JS (`--check`), grafo de imports/exports ESM, paridade JSON i18n (`pt-BR`, `en`, `es`) e HTML SRI/CSP | **27 arquivos** | **27** | 0 | 0 | 0 | **APROVADO** |
+| **Total Geral** | **Java/Quarkus + Python + Frontend (x4 branches)** | **50 testes + 27 arquivos** | **100%** | **0** | **0** | **0** | **100% APROVADO** |
 
 ### Detalhamento por Classe de Teste (Java / Quarkus)
 1. `br.com.buscavet.interfaces.rest.VeterinarianResourceTest` — **9/9 aprovados** (listagem, detalhes, raio, 404, rejeição de mutações anônimas `401` e de terceiros `403`, criação autenticada, validação/duplicidade `409`/`400`, atualização/exclusão pelo proprietário, validação de geocodificação).
 2. `br.com.buscavet.interfaces.rest.VeterinaryEstablishmentResourceTest` — **4/4 aprovados** (busca por proximidade, filtros combinados, viewport/bounds, status e validação de parâmetros).
-3. `br.com.buscavet.security.SecurityHardeningTest` — **9/9 aprovados**:
+3. `br.com.buscavet.security.SecurityHardeningTest` — **10/10 aprovados**:
    - `oidcExchangeEndpointIsRemovedAndUnverifiedOrCrossProviderOidcIsBlocked` (`BV-SEC-001`, `BV-SEC-007`)
    - `rejectsWeakOrPlaceholderJwtSecretInProductionModeAndRejectsForgedLegacyTokens` (`BV-SEC-002`)
    - `enforcesCsrfProtectionOnCookieMutationsAndRevokesSessionOnLogout` (`BV-SEC-003`, `BV-SEC-008`)
@@ -27,6 +28,7 @@
    - `responsesIncludeSecurityHeadersHstsOnHttpsAndNoStoreOnPrivateEndpoints` (`BV-SEC-011`)
    - `enforcesAccountIsolationInputValidationPrivacyAndCleanProfileDeletion` (`BV-SEC-014`, `BV-SEC-015`, `BV-SEC-021`)
    - `csvParserSanitizesDangerousWebsiteSchemes` (`BV-SEC-017`)
+   - `validatesEndToEndLoginPortalScheduleInsurancesAndStaticHeaders` (Regressão funcional E2E: páginas estáticas + CSP/no-store, login, anti-enumeração `400`, agenda semanal, convênios e solicitações)
 4. `br.com.buscavet.security.AdminReloadAndRateLimitSecurityTest` — **2/2 aprovados** (perfil isolado `StrictLimitsProfile`):
    - `protectsEstablishmentsReloadForAdminOnlyAndEnforcesCooldown` (`BV-SEC-005`: `401` anônimo, `403` VET, `401` token inválido, `200` `X-Admin-Token` válido, `429` + `Retry-After` em repetição)
    - `rateLimitsExcessiveLoginAttemptsWith429AndRetryAfter` (`BV-SEC-010`: 3 tentativas `401` + 4ª tentativa bloqueada com `429` + `Retry-After`)
