@@ -173,7 +173,7 @@ class VetHomeController {
                 method: "POST",
                 headers: csrfHeaders(),
                 credentials: "include"
-            }).catch(() => {});
+            }).catch(() => { });
             window.location.href = "/";
         });
 

@@ -475,4 +475,142 @@ class SecurityHardeningTest {
                 CsvEstablishmentParser.sanitizeHttpUrl("http://clinica.example.com"));
         assertNull(CsvEstablishmentParser.sanitizeHttpUrl("clinica.example.com"));
     }
+
+    // =========================================================================
+    // Regressão Funcional Completa: Login, Perfil Completo, Agenda, Convênios,
+    // Solicitações, Static Pages + Headers CSP/No-Store
+    // =========================================================================
+
+    @Test
+    void validatesEndToEndLoginPortalScheduleInsurancesAndStaticHeaders() {
+        // 1. Páginas públicas e privadas servidas com CSP e nosniff; vet-home com no-store
+        given()
+                .when().get("/")
+                .then()
+                .statusCode(200)
+                .header("Content-Security-Policy", containsString("frame-ancestors 'none'"))
+                .header("X-Content-Type-Options", equalTo("nosniff"))
+                .header("X-Frame-Options", equalTo("DENY"));
+
+        given()
+                .when().get("/vet-home.html")
+                .then()
+                .statusCode(200)
+                .header("Content-Security-Policy", containsString("script-src 'self' https://unpkg.com"))
+                .header("Cache-Control", containsString("no-store"));
+
+        given()
+                .when().get("/js/theme-init.js")
+                .then()
+                .statusCode(200)
+                .header("X-Content-Type-Options", equalTo("nosniff"));
+
+        // 2. Cadastro + duplicidade com resposta neutra (anti-enumeração) + login + senha incorreta
+        AuthSession registered = registerAccount("e2e-portal");
+
+        given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "fullName": "Duplicado",
+                          "email": "%s",
+                          "password": "AnotherStrongPassword#2026"
+                        }
+                        """.formatted(registered.email()))
+                .when().post("/api/auth/register")
+                .then()
+                .statusCode(400)
+                .body("message", not(containsString("já cadastrado")));
+
+        given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "email": "%s",
+                          "password": "WrongPassword#2026"
+                        }
+                        """.formatted(registered.email()))
+                .when().post("/api/auth/login")
+                .then()
+                .statusCode(401);
+
+        Response loginRes = given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "email": "%s",
+                          "password": "SecureVetPassword#2026"
+                        }
+                        """.formatted(registered.email()))
+                .when().post("/api/auth/login")
+                .then()
+                .statusCode(200)
+                .body("authenticated", equalTo(true))
+                .body("token", nullValue())
+                .extract().response();
+
+        String sessionCookie = loginRes.getCookie(AuthResource.SESSION_COOKIE_NAME);
+        String csrfCookie = loginRes.getCookie(AuthResource.CSRF_COOKIE_NAME);
+
+        // 3. Salvar perfil completo (especialidades, convênios, agenda semanal, coordenadas)
+        Long profileId = given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, sessionCookie)
+                .cookie(AuthResource.CSRF_COOKIE_NAME, csrfCookie)
+                .header("X-CSRF-Token", csrfCookie)
+                .contentType("application/json")
+                .body("""
+                        {
+                          "nome": "Dra. Funcional Completa",
+                          "crmv": "CRMV-SP FUNC-99",
+                          "email": "%s",
+                          "telefone": "(19) 99123-4567",
+                          "cidade": "Campinas",
+                          "especialidades": ["Clínica Geral", "Cirurgia"],
+                          "acceptsInsurance": true,
+                          "insurances": ["Petlove", "PortoPet"],
+                          "homeService": false,
+                          "open24Hours": false,
+                          "weeklySchedule": [
+                            {"dayOfWeek": "MONDAY", "enabled": true, "startTime": "08:00", "endTime": "18:00"},
+                            {"dayOfWeek": "TUESDAY", "enabled": true, "startTime": "09:00", "endTime": "17:00"}
+                          ],
+                          "latitude": -22.9056,
+                          "longitude": -47.0608
+                        }
+                        """.formatted(registered.email()))
+                .when().put("/api/vet-portal/me/profile")
+                .then()
+                .statusCode(200)
+                .body("acceptsInsurance", equalTo(true))
+                .body("insurances.size()", equalTo(2))
+                .body("weeklySchedule.size()", equalTo(2))
+                .extract().jsonPath().getLong("id");
+
+        // 4. Criar solicitação pública + consultar na caixa de entrada do veterinário
+        given()
+                .contentType("application/json")
+                .body("""
+                        {
+                          "tutorName": "Maria Silva",
+                          "petName": "Thor",
+                          "petSpecies": "Cão",
+                          "serviceType": "Consulta",
+                          "insuranceName": "Petlove",
+                          "notes": "Retorno anual"
+                        }
+                        """)
+                .when().post("/api/vet-portal/public/profiles/{id}/service-requests", profileId)
+                .then()
+                .statusCode(201);
+
+        given()
+                .cookie(AuthResource.SESSION_COOKIE_NAME, sessionCookie)
+                .when().get("/api/vet-portal/me/service-requests")
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(1))
+                .body("[0].tutorName", equalTo("Maria Silva"))
+                .body("[0].insuranceName", equalTo("Petlove"))
+                .header("Cache-Control", containsString("no-store"));
+    }
 }
