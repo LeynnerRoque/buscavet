@@ -85,7 +85,10 @@ export class AccessibilitySettingsView {
         switchBtn.setAttribute("aria-checked", String(reducedMotion));
         switchBtn.setAttribute("aria-labelledby", "reduced-motion-label");
         switchBtn.setAttribute("aria-describedby", "reduced-motion-desc");
-        switchBtn.innerHTML = '<span class="settings-switch-thumb" aria-hidden="true"></span>';
+        const thumb = document.createElement("span");
+        thumb.className = "settings-switch-thumb";
+        thumb.setAttribute("aria-hidden", "true");
+        switchBtn.appendChild(thumb);
         switchBtn.addEventListener("click", () => {
             this.preferences.update({ reducedMotion: !this.preferences.get("reducedMotion") });
             this.onSaved?.();

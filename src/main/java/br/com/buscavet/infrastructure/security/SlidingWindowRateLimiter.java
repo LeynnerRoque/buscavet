@@ -1,7 +1,6 @@
 package br.com.buscavet.infrastructure.security;
 
 import br.com.buscavet.domain.repository.RateLimiter;
-import jakarta.enterprise.context.ApplicationScoped;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -11,10 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Implementação em memória com janela deslizante (sliding window) e limite de entradas.
- * Adequada para instância única e testes; em implantações multi-instância, recomenda-se
- * substituir por adaptador distribuído (ex.: Redis) implementando a porta {@link RateLimiter}.
+ * Instanciada via {@link RateLimiterProducer} em perfis de desenvolvimento/teste ou nó único.
+ * Em produção multi-instância, utilize {@link RedisSlidingWindowRateLimiter} (buscavet.ratelimit.backend=redis).
  */
-@ApplicationScoped
 public class SlidingWindowRateLimiter implements RateLimiter {
     private static final int MAX_BUCKETS = 10_000;
     private final Map<String, Deque<Long>> buckets = new ConcurrentHashMap<>();
@@ -52,6 +50,11 @@ public class SlidingWindowRateLimiter implements RateLimiter {
     @Override
     public void resetAll() {
         buckets.clear();
+    }
+
+    @Override
+    public String backendName() {
+        return "memory";
     }
 
     private void evictStale(long nowMs, long windowMs) {
