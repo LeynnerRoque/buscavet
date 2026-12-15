@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f7f8f4">
-    <title>BuscaVet — Clínicas veterinárias perto de você</title>
+    <title>BuscaVet — Clínicas e veterinários perto de você</title>
     <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
     <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
     <script>
@@ -79,10 +79,21 @@
     <section class="map-section" id="map-section" tabindex="-1" aria-label="Mapa de clínicas veterinárias próximas" data-i18n-aria-label="map.sectionLabel">
         <div class="map-heading">
             <div class="map-title-group">
-                <h1><span class="hero-prefix" data-i18n="hero.titlePrefix">Clínicas veterinárias</span> <span data-i18n="hero.titleHighlight">perto de você</span></h1>
+                <h1><span class="hero-prefix" id="hero-title-prefix" data-i18n="hero.titlePrefix">Clínicas veterinárias</span> <span data-i18n="hero.titleHighlight">perto de você</span></h1>
                 <span class="map-caption" id="results-caption" role="status" aria-live="polite" data-i18n="hero.searching">Buscando estabelecimentos na região…</span>
             </div>
             <div class="map-actions">
+
+                <div class="profile-type-switch" id="map-profile-switch" role="group" aria-label="Alternar entre Clínicas e Veterinários">
+                    <button class="location-button profile-type-btn is-active" id="filter-profile-clinics" type="button" data-profile-type="CLINICS" aria-pressed="true">
+                        <span>Clínicas</span>
+                    </button>
+                    <button class="location-button profile-type-btn" id="filter-profile-vets" type="button" data-profile-type="VETS" aria-pressed="false">
+                        <span>Veterinários</span>
+                    </button>
+                </div>
+
+
                 <form class="search-form" id="search-form" role="search">
                     <label class="sr-only" for="location-search" data-i18n="search.label">Buscar cidade, bairro ou CEP</label>
                     <span aria-hidden="true">⌕</span>
@@ -105,7 +116,7 @@
                 <button class="map-view-option" id="mode-3d" type="button" aria-pressed="false">3D</button>
             </div>
             <div class="map-legend">
-                <span class="legend-item"><span class="legend-dot" aria-hidden="true"></span> <span data-i18n="map.legendEstablishments">Estabelecimentos</span></span>
+                <span class="legend-item"><span class="legend-dot" aria-hidden="true"></span> <span id="legend-entity-label" data-i18n="map.legendEstablishments">Estabelecimentos</span></span>
                 <span class="legend-item"><span class="legend-dot legend-user" aria-hidden="true"></span> <span data-i18n="map.legendUser">Sua localização</span></span>
             </div>
         </div>

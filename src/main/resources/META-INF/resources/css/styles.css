@@ -1843,3 +1843,50 @@ body.drawer-open, body.left-drawer-open { overflow: hidden; }
 :root[data-reduced-motion="true"] .user-location-pulse {
     display: none;
 }
+
+/* Seletor rápido de perfil no mapa alinhado a .location-button */
+.profile-type-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 40px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+}
+
+.profile-type-btn {
+    min-height: 32px;
+    padding: 6px 13px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--green-on-surface);
+    font-family: "DM Sans", sans-serif;
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+/* Sobrescreve o .location-button > span:first-child { font-size: 18px } */
+.profile-type-btn > span:first-child {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.profile-type-btn:hover:not(.is-active) {
+    background: var(--surface-soft);
+    border-color: transparent;
+}
+
+.profile-type-btn.is-active {
+    background: var(--green);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(29, 123, 98, 0.22);
+}
+
+.profile-type-btn.is-active:hover {
+    background: var(--green-dark);
+}

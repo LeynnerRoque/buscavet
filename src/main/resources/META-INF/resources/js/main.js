@@ -26,6 +26,10 @@ const mapMessage = document.querySelector("#map-message");
 const resultsCaption = document.querySelector("#results-caption");
 const locateButton = document.querySelector("#locate-button");
 const searchInput = document.querySelector("#location-search");
+const clinicsFilterBtn = document.querySelector("#filter-profile-clinics");
+const vetsFilterBtn = document.querySelector("#filter-profile-vets");
+const heroTitlePrefix = document.querySelector("#hero-title-prefix");
+const legendEntityLabel = document.querySelector("#legend-entity-label");
 
 let leftMenu;
 let settingsDrawer;
@@ -37,6 +41,60 @@ let lastRenderedKey = null;
 let lastUserLocation = null;
 let navigationEpoch = 0;
 let lastStatusContext = null;
+
+// "CLINICS" habilitado por padrão; "VETS" quando alternado para veterinários
+let activeProfileType = "CLINICS";
+let allVeterinariansCache = [];
+
+function getVisibleItemsForMap(state = store.state) {
+    if (activeProfileType === "VETS") {
+        const sourceVets = state.veterinarians.length > 0 ? state.veterinarians : allVeterinariansCache;
+        return {
+            establishments: [],
+            veterinarians: sourceVets
+        };
+    }
+    return {
+        establishments: state.establishments,
+        veterinarians: []
+    };
+}
+
+function syncProfileFilterButtonsUI() {
+    const isVets = activeProfileType === "VETS";
+
+    if (clinicsFilterBtn) {
+        clinicsFilterBtn.classList.toggle("is-active", !isVets);
+        clinicsFilterBtn.setAttribute("aria-pressed", String(!isVets));
+    }
+    if (vetsFilterBtn) {
+        vetsFilterBtn.classList.toggle("is-active", isVets);
+        vetsFilterBtn.setAttribute("aria-pressed", String(isVets));
+    }
+    if (heroTitlePrefix) {
+        heroTitlePrefix.textContent = isVets ? "Veterinários" : "Clínicas veterinárias";
+    }
+    if (legendEntityLabel) {
+        legendEntityLabel.textContent = isVets ? "Veterinários" : "Estabelecimentos";
+    }
+}
+
+async function fetchVeterinariansFromApi(signal) {
+    try {
+        const list = typeof vetApi.findAll === "function"
+            ? await vetApi.findAll({ signal })
+            : typeof vetApi.list === "function"
+                ? await vetApi.list({ signal })
+                : [];
+        if (Array.isArray(list)) {
+            allVeterinariansCache = list;
+            return list;
+        }
+    } catch (error) {
+        if (error?.name === "AbortError") throw error;
+    }
+    return allVeterinariansCache;
+}
 
 function closeOtherDrawers(except = null) {
     if (except !== leftMenu) leftMenu?.close({ restoreFocus: false });
@@ -68,7 +126,8 @@ const profile = new VeterinarianProfileView(
 );
 
 function renderResultsCaption(state) {
-    const total = state.establishments.length + state.veterinarians.length;
+    const visible = getVisibleItemsForMap(state);
+    const total = visible.establishments.length + visible.veterinarians.length;
     if (state.loading && total === 0) {
         resultsCaption.textContent = i18n.t("hero.searching");
         return;
@@ -90,7 +149,9 @@ function updateStatusMessage(itemsCount, syncState, isFallbackLocation = false) 
         return;
     }
     if (itemsCount === 0) {
-        mapMessage.textContent = i18n.t("map.statusEmpty");
+        mapMessage.textContent = activeProfileType === "VETS"
+            ? "Nenhum veterinário encontrado nesta região."
+            : i18n.t("map.statusEmpty");
         return;
     }
     mapMessage.textContent = isFallbackLocation
@@ -99,9 +160,10 @@ function updateStatusMessage(itemsCount, syncState, isFallbackLocation = false) 
 }
 
 store.subscribe((state) => {
-    const renderKey = `${state.establishments.length}:${state.establishments.map((e) => e.id).join(",")}|${state.veterinarians.map((v) => v.id).join(",")}|${state.selectedItem?.type ?? ""}:${state.selectedItem?.data?.id ?? ""}`;
+    const visible = getVisibleItemsForMap(state);
+    const renderKey = `${activeProfileType}|${visible.establishments.length}:${visible.establishments.map((e) => e.id).join(",")}|${visible.veterinarians.map((v) => v.id).join(",")}|${state.selectedItem?.type ?? ""}:${state.selectedItem?.data?.id ?? ""}`;
     if (renderKey !== lastRenderedKey) {
-        map.setItems(state.establishments, state.veterinarians, state.selectedItem);
+        map.setItems(visible.establishments, visible.veterinarians, state.selectedItem);
         lastRenderedKey = renderKey;
     }
 
@@ -126,6 +188,7 @@ preferences.subscribe((prefs, meta) => {
 });
 
 i18n.subscribe(() => {
+    syncProfileFilterButtonsUI();
     renderResultsCaption(store.state);
     if (lastStatusContext && !store.state.error) {
         updateStatusMessage(
@@ -164,13 +227,21 @@ async function loadNearby(location, { isFallback = false } = {}) {
     store.setState({ loading: true, error: null, location });
 
     try {
+        if (activeProfileType === "VETS") {
+            const vets = await fetchVeterinariansFromApi(signal);
+            if (signal.aborted) return false;
+            store.setState({ veterinarians: vets, loading: false, syncState: "ready" });
+            updateStatusMessage(vets.length, "ready", isFallback);
+            return true;
+        }
+
         const { items, syncState } = await establishmentApi.findNearby(location, filters, {
             autoDiscover: true,
             signal
         });
         if (signal.aborted) return false;
         store.setState({ establishments: items, loading: false, syncState });
-        updateStatusMessage(items.length + store.state.veterinarians.length, syncState, isFallback);
+        updateStatusMessage(items.length, syncState, isFallback);
 
         if (syncState === "pending") {
             scheduleSyncRefresh(async () => {
@@ -183,7 +254,7 @@ async function loadNearby(location, { isFallback = false } = {}) {
                     if (!signal.aborted) {
                         store.setState({ establishments: refreshed.items, syncState: refreshed.syncState });
                         updateStatusMessage(
-                            refreshed.items.length + store.state.veterinarians.length,
+                            refreshed.items.length,
                             refreshed.syncState,
                             isFallback
                         );
@@ -216,13 +287,21 @@ async function loadByViewport(bounds) {
     store.setState({ loading: true, error: null });
 
     try {
+        if (activeProfileType === "VETS") {
+            const vets = await fetchVeterinariansFromApi(signal);
+            if (signal.aborted) return;
+            store.setState({ veterinarians: vets, loading: false, syncState: "ready" });
+            updateStatusMessage(vets.length, "ready");
+            return;
+        }
+
         const { items, syncState } = await establishmentApi.findByBounds(bounds, reference, filters, {
             autoDiscover: true,
             signal
         });
         if (signal.aborted) return;
         store.setState({ establishments: items, loading: false, syncState });
-        updateStatusMessage(items.length + store.state.veterinarians.length, syncState);
+        updateStatusMessage(items.length, syncState);
 
         if (syncState === "pending") {
             scheduleSyncRefresh(async () => {
@@ -235,7 +314,7 @@ async function loadByViewport(bounds) {
                     if (!signal.aborted) {
                         store.setState({ establishments: refreshed.items, syncState: refreshed.syncState });
                         updateStatusMessage(
-                            refreshed.items.length + store.state.veterinarians.length,
+                            refreshed.items.length,
                             refreshed.syncState
                         );
                     }
@@ -253,6 +332,17 @@ async function loadByViewport(bounds) {
             error: i18n.t("map.statusViewportError")
         });
     }
+}
+
+async function switchProfileType(nextType) {
+    if (activeProfileType === nextType) return;
+    activeProfileType = nextType;
+    store.setState({ selectedItem: null, error: null });
+    syncProfileFilterButtonsUI();
+    lastRenderedKey = null;
+
+    const anchor = store.state.location ?? lastUserLocation ?? map.getCenterCoordinates();
+    await loadNearby(anchor, { isFallback: Boolean(anchor?.isFallback) });
 }
 
 async function selectEstablishment(establishment) {
@@ -570,8 +660,9 @@ vetDrawer = new VetDrawerMenuView({
         map.clearSelectionLocation();
         map.centerOn({ latitude: created.latitude, longitude: created.longitude }, 15);
         const existingVets = store.state.veterinarians.filter((v) => v.id !== created.id);
+        allVeterinariansCache = [...existingVets, created];
         store.setState({
-            veterinarians: [...existingVets, created],
+            veterinarians: allVeterinariansCache,
             selectedItem: { type: "veterinarian", data: created }
         });
         mapMessage.textContent = i18n.t("map.vetCreated");
@@ -592,6 +683,10 @@ new SearchBarView({
     }
 });
 
+clinicsFilterBtn?.addEventListener("click", () => switchProfileType("CLINICS"));
+vetsFilterBtn?.addEventListener("click", () => switchProfileType("VETS"));
+
+syncProfileFilterButtonsUI();
 initAuthModal();
 locateButton.addEventListener("click", () => locateAndLoad({ returningToUser: true }));
 
