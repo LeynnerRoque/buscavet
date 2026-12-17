@@ -19,7 +19,6 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.NewCookie;
@@ -35,6 +34,9 @@ public class AuthResource {
     private final SessionTokenService tokenService;
     private final Instance<OidcSession> oidcSessionInstance;
     private final String cookieName;
+
+    @Inject
+    UserInfo userInfo;
 
     @Inject
     public AuthResource(
@@ -73,38 +75,30 @@ public class AuthResource {
     }
 
     @GET
-    @Path("/oidc/{provider}/start")
-    public Response startOidcProvider(@PathParam("provider") String provider) {
-        String normalized = provider == null ? "" : provider.trim().toLowerCase();
-        if (!"google".equals(normalized) && !"microsoft".equals(normalized)) {
-            return Response.seeOther(URI.create("/?authError=unsupported_provider")).build();
-        }
-        return Response.seeOther(URI.create("/api/auth/oidc/" + normalized + "/callback")).build();
-    }
-
-    @GET
-    @Path("/oidc/google/callback")
+    @Path("/oidc/google/start")
     @Tenant("google")
     @Authenticated
-    public Response googleCallback(UserInfo userInfo) {
-        return handleOidcUser("google", userInfo);
+    @Produces({MediaType.APPLICATION_JSON, MediaType.WILDCARD})
+    public Response startGoogle() {
+        return handleOidcUser("google", this.userInfo);
     }
 
     @GET
-    @Path("/oidc/microsoft/callback")
+    @Path("/oidc/microsoft/start")
     @Tenant("microsoft")
     @Authenticated
-    public Response microsoftCallback(UserInfo userInfo) {
-        return handleOidcUser("microsoft", userInfo);
+    @Produces({MediaType.APPLICATION_JSON, MediaType.WILDCARD})
+    public Response startMicrosoft() {
+        return handleOidcUser("microsoft", this.userInfo);
     }
 
-    private Response handleOidcUser(String provider, UserInfo userInfo) {
-        String email = userInfo != null ? userInfo.getEmail() : null;
-        if ((email == null || email.isBlank()) && userInfo != null) {
-            email = userInfo.getString("preferred_username");
+    private Response handleOidcUser(String provider, UserInfo info) {
+        String email = info != null ? info.getEmail() : null;
+        if ((email == null || email.isBlank()) && info != null) {
+            email = info.getString("preferred_username");
         }
-        String name = userInfo != null ? userInfo.getName() : null;
-        String subject = userInfo != null ? userInfo.getSubject() : null;
+        String name = info != null ? info.getName() : null;
+        String subject = info != null ? info.getSubject() : null;
 
         if (email == null || email.isBlank()) {
             return Response.seeOther(URI.create("/?authError=oidc_email_missing")).build();
