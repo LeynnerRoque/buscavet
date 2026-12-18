@@ -16,6 +16,7 @@ public final class VetProfileDtos {
             String email,
             String telefone,
             String cidade,
+            String photoUrl,
             List<String> especialidades,
             boolean acceptsInsurance,
             List<String> insurances,
@@ -33,6 +34,7 @@ public final class VetProfileDtos {
             String email,
             String telefone,
             String cidade,
+            String photoUrl,
             List<String> especialidades,
             boolean acceptsInsurance,
             List<String> insurances,
@@ -42,9 +44,15 @@ public final class VetProfileDtos {
             double latitude,
             double longitude,
             Double distanceKm,
-            Instant updatedAt
+            Instant updatedAt,
+            Double averageRating,
+            Long reviewCount
     ) {
         public static VetProfileResponse fromDomain(VetProfile profile, Double distanceKm) {
+            return fromDomain(profile, distanceKm, 0.0, 0L);
+        }
+
+        public static VetProfileResponse fromDomain(VetProfile profile, Double distanceKm, Double averageRating, Long reviewCount) {
             return new VetProfileResponse(
                     profile.id(),
                     profile.nome(),
@@ -52,6 +60,7 @@ public final class VetProfileDtos {
                     profile.email(),
                     profile.telefone(),
                     profile.cidade(),
+                    profile.photoUrl(),
                     profile.especialidades(),
                     profile.acceptsInsurance(),
                     profile.insurances(),
@@ -61,7 +70,9 @@ public final class VetProfileDtos {
                     profile.latitude(),
                     profile.longitude(),
                     distanceKm,
-                    profile.updatedAt()
+                    profile.updatedAt(),
+                    averageRating == null ? 0.0 : averageRating,
+                    reviewCount == null ? 0L : reviewCount
             );
         }
     }
@@ -97,7 +108,7 @@ public final class VetProfileDtos {
                     item.serviceType(),
                     item.insuranceName(),
                     item.notes(),
-                    item.status(),
+                    item.status() == null ? "PENDING" : item.status().name(),
                     item.requestedAt()
             );
         }

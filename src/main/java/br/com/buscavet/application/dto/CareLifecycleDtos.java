@@ -1,0 +1,371 @@
+package br.com.buscavet.application.dto;
+
+import br.com.buscavet.domain.model.ReputationSummary;
+import br.com.buscavet.domain.model.ServiceChatMessage;
+import br.com.buscavet.domain.model.ServiceRequestEvent;
+import br.com.buscavet.domain.model.ServiceReview;
+import br.com.buscavet.domain.model.ServiceTravelSession;
+import br.com.buscavet.domain.model.UserNotification;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+public final class CareLifecycleDtos {
+    private CareLifecycleDtos() {}
+
+    // ---- Requests & Scheduling ----
+    public record CreateCareRequest(
+            Long vetProfileId,
+            Long petId,
+            String petName,
+            String petSpecies,
+            String specialty,
+            String modality,
+            String urgency,
+            String scheduledAt,
+            Integer durationMinutes,
+            String reason,
+            String notes,
+            String insuranceName,
+            String serviceRegion,
+            String serviceAddress,
+            String serviceAccessNotes,
+            Double serviceLatitude,
+            Double serviceLongitude,
+            Double searchLatitude,
+            Double searchLongitude,
+            Integer expiresInSeconds
+    ) {}
+
+    public record AcceptCareRequest(
+            String scheduledAt,
+            Double estimatedValue,
+            String note
+    ) {}
+
+    public record ReasonPayload(
+            String reason
+    ) {}
+
+    public record CompleteCareRequest(
+            Double estimatedValue,
+            String note
+    ) {}
+
+    public record AvailableSlot(
+            String startIso,
+            String endIso,
+            String label,
+            boolean available
+    ) {}
+
+    public record AvailabilityResponse(
+            Long vetProfileId,
+            String date,
+            boolean open24Hours,
+            int durationMinutes,
+            List<AvailableSlot> slots
+    ) {}
+
+    public record CareEventResponse(
+            Long id,
+            String previousStatus,
+            String newStatus,
+            String actorRole,
+            String actorName,
+            String note,
+            Instant createdAt
+    ) {
+        public static CareEventResponse fromDomain(ServiceRequestEvent e) {
+            return new CareEventResponse(
+                    e.id(),
+                    e.previousStatus() == null ? null : e.previousStatus().name(),
+                    e.newStatus().name(),
+                    e.actorRole(),
+                    e.actorName(),
+                    e.note(),
+                    e.createdAt()
+            );
+        }
+    }
+
+    public record CareRequestSummary(
+            Long id,
+            Long vetProfileId,
+            String vetName,
+            String vetCrmv,
+            String vetCity,
+            String vetPhotoUrl,
+            Double vetLatitude,
+            Double vetLongitude,
+            Long tutorAccountId,
+            String tutorName,
+            String tutorPhotoUrl,
+            Long petId,
+            String petName,
+            String petSpecies,
+            String petPhotoUrl,
+            String specialty,
+            String modality,
+            String urgency,
+            String status,
+            String reason,
+            String notes,
+            String insuranceName,
+            String serviceRegion,
+            String serviceAddress,
+            String serviceAccessNotes,
+            boolean addressRevealed,
+            Double serviceLatitude,
+            Double serviceLongitude,
+            Double searchLatitude,
+            Double searchLongitude,
+            Double approxDistanceKm,
+            Instant scheduledAt,
+            Integer durationMinutes,
+            Instant confirmedAt,
+            Instant startedAt,
+            Instant completedAt,
+            Instant cancelledAt,
+            Instant expiresAt,
+            String rejectionReason,
+            String cancellationReason,
+            Double estimatedValue,
+            Instant requestedAt,
+            long unreadMessages,
+            String lastMessagePreview,
+            Instant lastMessageAt,
+            boolean canChat,
+            boolean canReview,
+            boolean viewerHasReviewed
+    ) {}
+
+    public record CareRequestDetailResponse(
+            CareRequestSummary request,
+            List<CareEventResponse> events,
+            TravelSessionResponse travel,
+            List<ReviewResponse> reviews
+    ) {}
+
+    public record PagedCareRequestsResponse(
+            List<CareRequestSummary> items,
+            int page,
+            int size,
+            long totalItems,
+            int totalPages,
+            Map<String, Long> counters,
+            double estimatedEarnings
+    ) {}
+
+    // ---- Travel ----
+    public record StartTravelRequest(
+            Double currentLat,
+            Double currentLng,
+            boolean shareLocation
+    ) {}
+
+    public record UpdateTravelLocationRequest(
+            Double latitude,
+            Double longitude
+    ) {}
+
+    public record UpdateTravelEtaRequest(
+            Integer etaMinutes,
+            String etaAtIso
+    ) {}
+
+    public record TravelSessionResponse(
+            Long id,
+            Long requestId,
+            String status,
+            boolean sharingActive,
+            Double originLat,
+            Double originLng,
+            Double destinationLat,
+            Double destinationLng,
+            Double currentLat,
+            Double currentLng,
+            Double estimatedDistanceKm,
+            Integer estimatedDurationMinutes,
+            Instant etaAt,
+            String estimationMethod,
+            boolean approximate,
+            Instant startedAt,
+            Instant arrivedAt,
+            Instant lastUpdatedAt,
+            Instant endedAt
+    ) {
+        public static TravelSessionResponse fromDomain(ServiceTravelSession s, boolean exposeCurrentCoords) {
+            return new TravelSessionResponse(
+                    s.id(),
+                    s.requestId(),
+                    s.status().name(),
+                    s.sharingActive(),
+                    s.originLat(),
+                    s.originLng(),
+                    s.destinationLat(),
+                    s.destinationLng(),
+                    exposeCurrentCoords && s.sharingActive() ? s.currentLat() : null,
+                    exposeCurrentCoords && s.sharingActive() ? s.currentLng() : null,
+                    s.estimatedDistanceKm(),
+                    s.estimatedDurationMinutes(),
+                    s.etaAt(),
+                    s.estimationMethod(),
+                    s.approximate(),
+                    s.startedAt(),
+                    s.arrivedAt(),
+                    s.lastUpdatedAt(),
+                    s.endedAt()
+            );
+        }
+    }
+
+    // ---- Chat ----
+    public record SendChatMessageRequest(
+            String content
+    ) {}
+
+    public record ChatMessageResponse(
+            Long id,
+            Long requestId,
+            Long senderAccountId,
+            String senderRole,
+            String senderName,
+            String content,
+            boolean mine,
+            boolean readByRecipient,
+            Instant readAt,
+            Instant createdAt
+    ) {
+        public static ChatMessageResponse fromDomain(ServiceChatMessage m, Long viewerAccountId) {
+            return new ChatMessageResponse(
+                    m.id(),
+                    m.requestId(),
+                    m.senderAccountId(),
+                    m.senderRole(),
+                    m.senderName(),
+                    m.content(),
+                    viewerAccountId != null && viewerAccountId.equals(m.senderAccountId()),
+                    m.readByRecipient(),
+                    m.readAt(),
+                    m.createdAt()
+            );
+        }
+    }
+
+    public record ChatMessagesPageResponse(
+            Long requestId,
+            boolean canSend,
+            long unreadCount,
+            List<ChatMessageResponse> messages
+    ) {}
+
+    // ---- Reviews ----
+    public record CreateReviewRequest(
+            Integer overallRating,
+            Map<String, Integer> criteriaRatings,
+            String comment
+    ) {}
+
+    public record ReviewResponse(
+            Long id,
+            Long requestId,
+            String petName,
+            String reviewerRole,
+            String reviewerName,
+            String targetRole,
+            int overallRating,
+            String ratingLabel,
+            Map<String, Integer> criteriaRatings,
+            String comment,
+            String moderationStatus,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        public static String ratingLabelFor(int rating) {
+            return switch (rating) {
+                case 1 -> "Muito ruim";
+                case 2 -> "Ruim";
+                case 3 -> "Regular";
+                case 4 -> "Bom";
+                case 5 -> "Excelente";
+                default -> "Regular";
+            };
+        }
+
+        public static ReviewResponse fromDomain(ServiceReview r) {
+            return fromDomain(r, null);
+        }
+
+        public static ReviewResponse fromDomain(ServiceReview r, String petName) {
+            return new ReviewResponse(
+                    r.id(),
+                    r.requestId(),
+                    petName,
+                    r.reviewerRole(),
+                    r.reviewerName(),
+                    r.targetRole(),
+                    r.overallRating(),
+                    ratingLabelFor(r.overallRating()),
+                    r.criteriaRatings(),
+                    "FLAGGED".equals(r.moderationStatus()) ? "" : r.comment(),
+                    r.moderationStatus(),
+                    r.createdAt(),
+                    r.updatedAt()
+            );
+        }
+    }
+
+    public record ReputationResponse(
+            double averageRating,
+            long reviewCount,
+            Map<Integer, Long> distribution,
+            List<ReviewResponse> reviews
+    ) {
+        public static ReputationResponse of(ReputationSummary summary, List<ServiceReview> reviews) {
+            return ofResponses(summary, reviews.stream().map(ReviewResponse::fromDomain).toList());
+        }
+
+        public static ReputationResponse ofResponses(ReputationSummary summary, List<ReviewResponse> reviews) {
+            return new ReputationResponse(
+                    summary.averageRating(),
+                    summary.reviewCount(),
+                    summary.distribution(),
+                    reviews
+            );
+        }
+    }
+
+    // ---- Notifications ----
+    public record NotificationResponse(
+            Long id,
+            String type,
+            Long referenceRequestId,
+            String title,
+            String message,
+            boolean read,
+            Instant readAt,
+            Instant createdAt
+    ) {
+        public static NotificationResponse fromDomain(UserNotification n) {
+            return new NotificationResponse(
+                    n.id(),
+                    n.type().name(),
+                    n.referenceRequestId(),
+                    n.title(),
+                    n.message(),
+                    n.read(),
+                    n.readAt(),
+                    n.createdAt()
+            );
+        }
+    }
+
+    public record NotificationsPageResponse(
+            List<NotificationResponse> items,
+            long unreadCount,
+            int page,
+            int size
+    ) {}
+}

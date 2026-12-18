@@ -2,11 +2,16 @@ package br.com.buscavet.application.service;
 
 import br.com.buscavet.application.dto.AuthDtos.AuthResponse;
 import br.com.buscavet.application.dto.AuthDtos.AuthUserResponse;
+import br.com.buscavet.application.dto.AuthDtos.EnableRoleRequest;
 import br.com.buscavet.application.dto.AuthDtos.LoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
+import br.com.buscavet.domain.model.AccountRole;
+import br.com.buscavet.domain.model.TutorProfile;
 import br.com.buscavet.domain.model.VetAccount;
 import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.repository.PetRepository;
+import br.com.buscavet.domain.repository.TutorProfileRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;
 import io.quarkus.elytron.security.common.BcryptUtil;
@@ -14,56 +19,115 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @ApplicationScoped
 @Slf4j
 public class AuthService {
+    private static final Pattern SIMPLE_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+
     private final VetAccountRepository accountRepository;
     private final VetProfileRepository profileRepository;
+    private final TutorProfileRepository tutorProfileRepository;
+    private final PetRepository petRepository;
     private final SessionTokenService tokenService;
 
     @Inject
     public AuthService(
             VetAccountRepository accountRepository,
             VetProfileRepository profileRepository,
+            TutorProfileRepository tutorProfileRepository,
+            PetRepository petRepository,
             SessionTokenService tokenService) {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
+        this.tutorProfileRepository = tutorProfileRepository;
+        this.petRepository = petRepository;
         this.tokenService = tokenService;
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         if (request == null || isBlank(request.email()) || isBlank(request.password()) || isBlank(request.fullName())) {
-            log.warn("Falha ao registrar nova conta: dados incompletos - {}", request);
             throw new BadRequestException("Nome completo, e-mail e senha são obrigatórios");
         }
+        String fullName = request.fullName().trim();
+        if (fullName.length() > 180) {
+            throw new BadRequestException("Nome completo deve ter no máximo 180 caracteres");
+        }
         String normalizedEmail = normalizeEmail(request.email());
+        if (normalizedEmail.length() > 180 || !SIMPLE_EMAIL.matcher(normalizedEmail).matches()) {
+            throw new BadRequestException("Informe um endereço de e-mail válido");
+        }
         if (request.password().length() < 6) {
-            log.warn("Falha ao registrar nova conta: senha muito curta - {}", normalizedEmail);
             throw new BadRequestException("A senha deve ter pelo menos 6 caracteres");
         }
-        if (accountRepository.findByEmail(normalizedEmail).isPresent()) {
-            log.info("Falha ao registrar nova conta: e-mail já cadastrado - {}", normalizedEmail);
-            throw new BadRequestException("Já existe uma conta cadastrada com este e-mail");
+
+        AccountRole targetRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
+        if (request.role() != null && !request.role().isBlank()
+                && AccountRole.fromStringOrDefault(request.role(), null) == null) {
+            throw new BadRequestException("Tipo de conta inválido");
         }
+
+        if (targetRole == AccountRole.TUTOR && !Boolean.TRUE.equals(request.privacyNoticeAccepted())) {
+            throw new BadRequestException("É necessário confirmar ciência do Aviso de Privacidade para criar sua conta");
+        }
+
+        String phone = cleanOptional(request.phone(), 50, "Telefone");
+        String city = cleanOptional(request.city(), 120, "Cidade");
+
+        if (accountRepository.findByEmail(normalizedEmail).isPresent()) {
+            throw new BadRequestException("Não foi possível concluir o cadastro com este e-mail");
+        }
+
+        Instant now = Instant.now();
+        Instant privacyAcceptedAt = Boolean.TRUE.equals(request.privacyNoticeAccepted()) ? now : null;
+        boolean marketingConsent = Boolean.TRUE.equals(request.marketingConsent());
 
         VetAccount saved = accountRepository.save(new VetAccount(
                 null,
                 normalizedEmail,
-                request.fullName().trim(),
+                fullName,
                 BcryptUtil.bcryptHash(request.password().toCharArray()),
                 "EMAIL",
                 normalizedEmail,
-                Instant.now()
+                null,
+                Set.of(targetRole),
+                privacyAcceptedAt,
+                marketingConsent,
+                now,
+                now
         ));
-        log.info("Nova conta registrada com sucesso para o e-mail: {}", saved);
+
+        if (targetRole == AccountRole.TUTOR) {
+            tutorProfileRepository.save(new TutorProfile(
+                    null,
+                    saved.id(),
+                    fullName,
+                    normalizedEmail,
+                    phone,
+                    city,
+                    null,
+                    privacyAcceptedAt,
+                    marketingConsent,
+                    now,
+                    now,
+                    now
+            ));
+        }
+
+        log.info("AUTH_REGISTER_SUCCESS accountId={} provider=EMAIL role={}", saved.id(), targetRole.name());
         return buildAuthResponse(saved);
     }
 
@@ -72,15 +136,30 @@ public class AuthService {
         if (request == null || isBlank(request.email()) || isBlank(request.password())) {
             throw new BadRequestException("E-mail e senha são obrigatórios");
         }
+        AccountRole requestedRole = AccountRole.fromStringOrDefault(request.role(), null);
+        if (requestedRole == null) {
+            throw new BadRequestException("Selecione o tipo de conta (Tutor ou Veterinário) para entrar.");
+        }
         String normalizedEmail = normalizeEmail(request.email());
         VetAccount account = accountRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new NotAuthorizedException("E-mail ou senha inválidos"));
+                .orElseThrow(() -> new NotAuthorizedException("E-mail ou senha inválidos.", Response.status(Response.Status.UNAUTHORIZED).build()));
 
         if (account.passwordHash() == null || !BcryptUtil.matches(request.password().toCharArray(), account.passwordHash())) {
-            log.warn("Falha de login para o e-mail: {}", normalizedEmail);
-            throw new NotAuthorizedException("E-mail ou senha inválidos");
+            log.warn("AUTH_LOGIN_FAILED reason=invalid_credentials");
+            throw new NotAuthorizedException("E-mail ou senha inválidos.", Response.status(Response.Status.UNAUTHORIZED).build());
         }
-        log.info("Login bem-sucedido para o e-mail: {}", normalizedEmail);
+
+        if (!account.hasRole(requestedRole)) {
+            log.warn("AUTH_LOGIN_FAILED accountId={} reason=role_mismatch requestedRole={} accountRoles={}",
+                    account.id(), requestedRole.name(), account.roles());
+            String message = requestedRole == AccountRole.VETERINARIAN
+                    ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
+                    : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
+            throw new ForbiddenException(message);
+        }
+
+        log.info("AUTH_LOGIN_SUCCESS accountId={} provider={} requestedRole={}",
+                account.id(), account.provider(), requestedRole.name());
         return buildAuthResponse(account);
     }
 
@@ -94,56 +173,241 @@ public class AuthService {
             throw new BadRequestException("Provedor OIDC não suportado: " + request.provider());
         }
         String normalizedEmail = normalizeEmail(request.email());
-        String subject = isBlank(request.subject()) ? normalizedEmail : request.subject().trim();
+        if (isBlank(request.subject())) {
+            throw new BadRequestException("Identificador do provedor OIDC (subject) é obrigatório");
+        }
+        String subject = request.subject().trim();
         String fullName = isBlank(request.fullName()) ? normalizedEmail.split("@")[0] : request.fullName().trim();
+        String importedPicture = PhotoUrlValidator.sanitizeExternalPictureUrl(request.pictureUrl());
+        AccountRole requestedRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
 
-        Optional<VetAccount> existing = accountRepository.findByProviderAndSubject(provider, subject)
-                .or(() -> accountRepository.findByEmail(normalizedEmail));
-
-        VetAccount account = existing.orElseGet(() -> accountRepository.save(new VetAccount(
-                null,
-                normalizedEmail,
-                fullName,
-                null,
-                provider,
-                subject,
-                Instant.now()
-        )));
+        // Regra de segurança: nunca vincular identidade externa apenas por igualdade de e-mail
+        Optional<VetAccount> byProviderSubject = accountRepository.findByProviderAndSubject(provider, subject);
+        VetAccount account;
+        if (byProviderSubject.isPresent()) {
+            VetAccount existing = byProviderSubject.get();
+            if (!existing.hasRole(requestedRole)) {
+                log.warn("AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
+                        existing.id(), provider, requestedRole.name(), existing.roles());
+                String message = requestedRole == AccountRole.VETERINARIAN
+                        ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
+                        : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
+                throw new ForbiddenException(message);
+            }
+            // Importa foto do provedor (ex.: Gmail) apenas se a conta ainda não tiver foto personalizada
+            if (isBlank(existing.photoUrl()) && importedPicture != null) {
+                account = accountRepository.save(new VetAccount(
+                        existing.id(),
+                        existing.email(),
+                        existing.fullName(),
+                        existing.passwordHash(),
+                        existing.provider(),
+                        existing.providerSubject(),
+                        importedPicture,
+                        existing.roles(),
+                        existing.privacyNoticeAcceptedAt(),
+                        existing.marketingConsent(),
+                        existing.marketingConsentUpdatedAt(),
+                        existing.createdAt()
+                ));
+                syncImportedPhotoToProfiles(account, importedPicture);
+            } else {
+                account = existing;
+            }
+        } else {
+            Optional<VetAccount> existingByEmail = accountRepository.findByEmail(normalizedEmail);
+            if (existingByEmail.isPresent()) {
+                log.warn("AUTH_OIDC_CONFLICT provider={} reason=email_already_registered_with_different_identity", provider);
+                throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
+            }
+            Instant now = Instant.now();
+            account = accountRepository.save(new VetAccount(
+                    null,
+                    normalizedEmail,
+                    fullName,
+                    null,
+                    provider,
+                    subject,
+                    importedPicture,
+                    Set.of(requestedRole),
+                    now,
+                    false,
+                    now,
+                    now
+            ));
+            if (requestedRole == AccountRole.TUTOR) {
+                tutorProfileRepository.save(new TutorProfile(
+                        null,
+                        account.id(),
+                        fullName,
+                        normalizedEmail,
+                        null,
+                        null,
+                        importedPicture,
+                        now,
+                        false,
+                        now,
+                        now,
+                        now
+                ));
+            }
+            log.info("AUTH_OIDC_REGISTER_SUCCESS accountId={} provider={} role={}", account.id(), provider, requestedRole.name());
+        }
 
         return buildAuthResponse(account);
     }
 
+    @Transactional
+    public AuthUserResponse enableRole(Long accountId, EnableRoleRequest request) {
+        VetAccount account = requireAccount(accountId);
+        if (request == null || isBlank(request.role())) {
+            throw new BadRequestException("Papel é obrigatório");
+        }
+        AccountRole roleToAdd = AccountRole.fromStringOrDefault(request.role(), null);
+        if (roleToAdd == null) {
+            throw new BadRequestException("Tipo de conta inválido");
+        }
+        if (roleToAdd == AccountRole.TUTOR && account.privacyNoticeAcceptedAt() == null
+                && !Boolean.TRUE.equals(request.privacyNoticeAccepted())) {
+            throw new BadRequestException("É necessário confirmar ciência do Aviso de Privacidade");
+        }
+
+        Instant now = Instant.now();
+        Set<AccountRole> updatedRoles = new LinkedHashSet<>(account.roles());
+        updatedRoles.add(roleToAdd);
+        Instant privacyAt = account.privacyNoticeAcceptedAt() != null
+                ? account.privacyNoticeAcceptedAt()
+                : (Boolean.TRUE.equals(request.privacyNoticeAccepted()) ? now : null);
+        boolean marketing = request.marketingConsent() != null ? request.marketingConsent() : account.marketingConsent();
+
+        VetAccount saved = accountRepository.save(new VetAccount(
+                account.id(),
+                account.email(),
+                account.fullName(),
+                account.passwordHash(),
+                account.provider(),
+                account.providerSubject(),
+                account.photoUrl(),
+                Set.copyOf(updatedRoles),
+                privacyAt,
+                marketing,
+                request.marketingConsent() != null ? now : account.marketingConsentUpdatedAt(),
+                account.createdAt()
+        ));
+
+        if (roleToAdd == AccountRole.TUTOR && tutorProfileRepository.findByAccountId(saved.id()).isEmpty()) {
+            tutorProfileRepository.save(new TutorProfile(
+                    null,
+                    saved.id(),
+                    saved.fullName(),
+                    saved.email(),
+                    null,
+                    null,
+                    saved.photoUrl(),
+                    privacyAt,
+                    marketing,
+                    now,
+                    now,
+                    now
+            ));
+        }
+
+        log.info("AUTH_ROLE_ENABLED accountId={} role={}", saved.id(), roleToAdd.name());
+        return toAuthUserResponse(saved);
+    }
+
     public AuthUserResponse getCurrentUser(Long accountId) {
+        return toAuthUserResponse(requireAccount(accountId));
+    }
+
+    public VetAccount requireAccount(Long accountId) {
         if (accountId == null) {
             throw new NotAuthorizedException("Sessão inválida ou expirada");
         }
-        VetAccount account = accountRepository.findById(accountId)
+        return accountRepository.findById(accountId)
                 .orElseThrow(() -> new NotAuthorizedException("Conta não encontrada"));
-        return toUserResponse(account);
+    }
+
+    public VetAccount requireRole(Long accountId, AccountRole requiredRole) {
+        VetAccount account = requireAccount(accountId);
+        if (!account.hasRole(requiredRole)) {
+            throw new ForbiddenException("Acesso não autorizado para este perfil de conta");
+        }
+        return account;
     }
 
     private AuthResponse buildAuthResponse(VetAccount account) {
         String token = tokenService.issueToken(account.id(), account.email());
-        return new AuthResponse(token, toUserResponse(account));
+        return new AuthResponse(token, toAuthUserResponse(account));
     }
 
-    private AuthUserResponse toUserResponse(VetAccount account) {
-        Optional<VetProfile> profile = profileRepository.findByAccountId(account.id());
+    private AuthUserResponse toAuthUserResponse(VetAccount account) {
+        Optional<VetProfile> vetProfile = profileRepository.findByAccountId(account.id());
+        Optional<TutorProfile> tutorProfile = tutorProfileRepository.findByAccountId(account.id());
+        long petCount = account.hasRole(AccountRole.TUTOR) ? petRepository.countByTutorAccountId(account.id()) : 0L;
+        List<String> roleNames = account.roles().stream().map(Enum::name).sorted().toList();
+        String resolvedPhoto = account.photoUrl();
+        if (isBlank(resolvedPhoto) && tutorProfile.isPresent()) {
+            resolvedPhoto = tutorProfile.get().photoUrl();
+        }
+        if (isBlank(resolvedPhoto) && vetProfile.isPresent()) {
+            resolvedPhoto = vetProfile.get().photoUrl();
+        }
         return new AuthUserResponse(
                 account.id(),
                 account.fullName(),
                 account.email(),
                 account.provider(),
-                profile.isPresent(),
-                profile.map(VetProfile::id).orElse(null)
+                resolvedPhoto,
+                roleNames,
+                account.primaryRole().name(),
+                vetProfile.isPresent(),
+                vetProfile.map(VetProfile::id).orElse(null),
+                tutorProfile.isPresent(),
+                petCount,
+                account.privacyNoticeAcceptedAt(),
+                account.marketingConsent()
         );
     }
 
-    private static String normalizeEmail(String email) {
+    private void syncImportedPhotoToProfiles(VetAccount account, String importedPicture) {
+        tutorProfileRepository.findByAccountId(account.id()).ifPresent(tp -> {
+            if (isBlank(tp.photoUrl())) {
+                tutorProfileRepository.save(new TutorProfile(
+                        tp.id(), tp.accountId(), tp.fullName(), tp.email(), tp.phone(), tp.city(),
+                        importedPicture, tp.privacyNoticeAcceptedAt(), tp.marketingConsent(),
+                        tp.marketingConsentUpdatedAt(), tp.createdAt(), Instant.now()
+                ));
+            }
+        });
+        profileRepository.findByAccountId(account.id()).ifPresent(vp -> {
+            if (isBlank(vp.photoUrl())) {
+                profileRepository.save(new VetProfile(
+                        vp.id(), vp.accountId(), vp.nome(), vp.crmv(), vp.email(), vp.telefone(), vp.cidade(),
+                        importedPicture, vp.especialidades(), vp.acceptsInsurance(), vp.insurances(),
+                        vp.homeService(), vp.open24Hours(), vp.weeklySchedule(), vp.latitude(), vp.longitude(),
+                        Instant.now()
+                ));
+            }
+        });
+    }
+
+    private String cleanOptional(String value, int maxLength, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > maxLength) {
+            throw new BadRequestException(fieldName + " deve ter no máximo " + maxLength + " caracteres");
+        }
+        return trimmed;
+    }
+
+    private String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static boolean isBlank(String value) {
+    private boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
 }

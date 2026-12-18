@@ -99,6 +99,11 @@ export class I18nService {
             const key = el.getAttribute("data-i18n-title");
             if (key) el.setAttribute("title", this.t(key));
         });
+
+        root.querySelectorAll("[data-i18n-alt]").forEach((el) => {
+            const key = el.getAttribute("data-i18n-alt");
+            if (key) el.setAttribute("alt", this.t(key));
+        });
     }
 
     formatNumber(value, options = {}) {

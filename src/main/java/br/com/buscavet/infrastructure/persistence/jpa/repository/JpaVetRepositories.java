@@ -1,7 +1,11 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
+import br.com.buscavet.domain.model.AccountRole;
 import br.com.buscavet.domain.model.DaySchedule;
+import br.com.buscavet.domain.model.ServiceModality;
 import br.com.buscavet.domain.model.ServiceRequestItem;
+import br.com.buscavet.domain.model.ServiceRequestStatus;
+import br.com.buscavet.domain.model.ServiceUrgency;
 import br.com.buscavet.domain.model.VetAccount;
 import br.com.buscavet.domain.model.VetProfile;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
@@ -16,6 +20,7 @@ import jakarta.inject.Inject;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,12 +71,17 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
             entity.passwordHash = account.passwordHash();
             entity.provider = account.provider();
             entity.providerSubject = account.providerSubject();
+            entity.photoUrl = account.photoUrl();
+            entity.roles = AccountRole.serializeRoles(account.roles());
+            entity.privacyNoticeAcceptedAt = account.privacyNoticeAcceptedAt();
+            entity.marketingConsent = account.marketingConsent();
+            entity.marketingConsentUpdatedAt = account.marketingConsentUpdatedAt();
             entity.createdAt = account.createdAt();
             accountRepo.persist(entity);
             accountRepo.flush();
             return toAccount(entity);
         } catch (Exception e) {
-            throw new IllegalStateException("Erro ao persistir VetAccount para email=" + account.email(), e);
+            throw new IllegalStateException("Erro ao persistir conta de usuário", e);
         }
     }
 
@@ -94,13 +104,15 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
     public VetProfile save(VetProfile profile) {
         VetProfileEntity entity = profile.id() != null
                 ? Optional.ofNullable(profileRepo.findById(profile.id())).orElseGet(VetProfileEntity::new)
-                : profileRepo.find("accountId", profile.accountId()).firstResultOptional().orElseGet(VetProfileEntity::new);
+                : profileRepo.find("accountId", profile.accountId()).firstResultOptional()
+                        .orElseGet(VetProfileEntity::new);
         entity.accountId = profile.accountId();
         entity.nome = profile.nome();
         entity.crmv = profile.crmv();
         entity.email = profile.email();
         entity.telefone = profile.telefone();
         entity.cidade = profile.cidade();
+        entity.photoUrl = profile.photoUrl();
         entity.especialidadesJson = writeJson(profile.especialidades());
         entity.acceptsInsurance = profile.acceptsInsurance();
         entity.insurancesJson = writeJson(profile.insurances());
@@ -125,8 +137,21 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
     }
 
     @Override
+    public Optional<ServiceRequestItem> findRequestById(Long id) {
+        return Optional.ofNullable(requestRepo.findById(id)).map(this::toRequest);
+    }
+
+    @Override
     public List<ServiceRequestItem> findByVetProfileId(Long vetProfileId) {
-        return requestRepo.list("vetProfileId = ?1 order by requestedAt desc", vetProfileId)
+        return requestRepo.list("vetProfileId = ?1 order by requestedAt desc, id desc", vetProfileId)
+                .stream()
+                .map(this::toRequest)
+                .toList();
+    }
+
+    @Override
+    public List<ServiceRequestItem> findByTutorAccountId(Long tutorAccountId) {
+        return requestRepo.list("tutorAccountId = ?1 order by requestedAt desc, id desc", tutorAccountId)
                 .stream()
                 .map(this::toRequest)
                 .toList();
@@ -140,25 +165,84 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
     }
 
     @Override
+    public Optional<ServiceRequestItem> findByIdAndTutorAccountId(Long id, Long tutorAccountId) {
+        return requestRepo.find("id = ?1 and tutorAccountId = ?2", id, tutorAccountId)
+                .firstResultOptional()
+                .map(this::toRequest);
+    }
+
+    @Override
+    public List<ServiceRequestItem> findByVetProfileIdAndStatuses(Long vetProfileId,
+            Collection<ServiceRequestStatus> statuses) {
+        if (statuses == null || statuses.isEmpty()) {
+            return List.of();
+        }
+        List<String> names = statuses.stream().map(Enum::name).toList();
+        return requestRepo
+                .list("vetProfileId = ?1 and status in ?2 order by scheduledAt asc, requestedAt desc", vetProfileId,
+                        names)
+                .stream()
+                .map(this::toRequest)
+                .toList();
+    }
+
+    @Override
     public ServiceRequestItem save(ServiceRequestItem item) {
         ServiceRequestEntity entity = item.id() != null
                 ? Optional.ofNullable(requestRepo.findById(item.id())).orElseGet(ServiceRequestEntity::new)
                 : new ServiceRequestEntity();
         entity.vetProfileId = item.vetProfileId();
+        entity.vetAccountId = item.vetAccountId();
+        entity.tutorAccountId = item.tutorAccountId();
+        entity.petId = item.petId();
         entity.tutorName = item.tutorName();
         entity.petName = item.petName();
         entity.petSpecies = item.petSpecies();
+        entity.specialty = item.specialty();
         entity.serviceType = item.serviceType();
+        entity.modality = item.modality() == null ? ServiceModality.CLINIC.name() : item.modality().name();
+        entity.urgency = item.urgency() == null ? ServiceUrgency.IMMEDIATE.name() : item.urgency().name();
         entity.insuranceName = item.insuranceName();
+        entity.reason = item.reason();
         entity.notes = item.notes();
-        entity.status = item.status();
+        entity.serviceRegion = item.serviceRegion();
+        entity.serviceAddress = item.serviceAddress();
+        entity.serviceAccessNotes = item.serviceAccessNotes();
+        entity.serviceLatitude = item.serviceLatitude();
+        entity.serviceLongitude = item.serviceLongitude();
+        entity.searchLatitude = item.searchLatitude();
+        entity.searchLongitude = item.searchLongitude();
+        entity.scheduledAt = item.scheduledAt();
+        entity.durationMinutes = item.durationMinutes() == null ? 45 : item.durationMinutes();
+        entity.confirmedAt = item.confirmedAt();
+        entity.startedAt = item.startedAt();
+        entity.completedAt = item.completedAt();
+        entity.cancelledAt = item.cancelledAt();
+        entity.expiresAt = item.expiresAt();
+        entity.rejectionReason = item.rejectionReason();
+        entity.cancellationReason = item.cancellationReason();
+        entity.estimatedValue = item.estimatedValue();
+        entity.status = item.status() == null ? ServiceRequestStatus.PENDING.name() : item.status().name();
         entity.requestedAt = item.requestedAt();
         requestRepo.persist(entity);
+        requestRepo.flush();
         return toRequest(entity);
     }
 
     private VetAccount toAccount(VetAccountEntity e) {
-        return new VetAccount(e.id, e.email, e.fullName, e.passwordHash, e.provider, e.providerSubject, e.createdAt);
+        return new VetAccount(
+                e.id,
+                e.email,
+                e.fullName,
+                e.passwordHash,
+                e.provider,
+                e.providerSubject,
+                e.photoUrl,
+                AccountRole.parseRoles(e.roles),
+                e.privacyNoticeAcceptedAt,
+                Boolean.TRUE.equals(e.marketingConsent),
+                e.marketingConsentUpdatedAt,
+                e.createdAt);
     }
 
     private VetProfile toProfile(VetProfileEntity e) {
@@ -170,23 +254,58 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
                 e.email,
                 e.telefone,
                 e.cidade,
-                readJson(e.especialidadesJson, new TypeReference<List<String>>() {}, List.of()),
+                e.photoUrl,
+                readJson(e.especialidadesJson, new TypeReference<List<String>>() {
+                }, List.of()),
                 e.acceptsInsurance,
-                readJson(e.insurancesJson, new TypeReference<List<String>>() {}, List.of()),
+                readJson(e.insurancesJson, new TypeReference<List<String>>() {
+                }, List.of()),
                 e.homeService,
                 e.open24Hours,
-                readJson(e.weeklyScheduleJson, new TypeReference<List<DaySchedule>>() {}, List.of()),
+                readJson(e.weeklyScheduleJson, new TypeReference<List<DaySchedule>>() {
+                }, List.of()),
                 e.latitude,
                 e.longitude,
-                e.updatedAt
-        );
+                e.updatedAt);
     }
 
     private ServiceRequestItem toRequest(ServiceRequestEntity e) {
         return new ServiceRequestItem(
-                e.id, e.vetProfileId, e.tutorName, e.petName, e.petSpecies,
-                e.serviceType, e.insuranceName, e.notes, e.status, e.requestedAt
-        );
+                e.id,
+                e.vetProfileId,
+                e.vetAccountId,
+                e.tutorAccountId,
+                e.petId,
+                e.tutorName,
+                e.petName,
+                e.petSpecies,
+                e.specialty != null ? e.specialty : e.serviceType,
+                e.serviceType,
+                ServiceModality.fromString(e.modality),
+                ServiceUrgency.fromString(e.urgency),
+                e.insuranceName,
+                e.reason,
+                e.notes,
+                e.serviceRegion,
+                e.serviceAddress,
+                e.serviceAccessNotes,
+                e.serviceLatitude,
+                e.serviceLongitude,
+                e.searchLatitude,
+                e.searchLongitude,
+                e.scheduledAt,
+                e.durationMinutes != null ? e.durationMinutes : 45,
+                e.confirmedAt,
+                e.startedAt,
+                e.completedAt,
+                e.cancelledAt,
+                e.expiresAt,
+                e.rejectionReason,
+                e.cancellationReason,
+                e.estimatedValue,
+                ServiceRequestStatus.fromStringOrLegacy(e.status),
+                e.requestedAt,
+                e.version == null ? 0L : e.version);
     }
 
     private String writeJson(Object value) {
@@ -209,11 +328,14 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
     }
 
     @ApplicationScoped
-    public static class AccountPanacheRepo implements PanacheRepository<VetAccountEntity> {}
+    public static class AccountPanacheRepo implements PanacheRepository<VetAccountEntity> {
+    }
 
     @ApplicationScoped
-    public static class ProfilePanacheRepo implements PanacheRepository<VetProfileEntity> {}
+    public static class ProfilePanacheRepo implements PanacheRepository<VetProfileEntity> {
+    }
 
     @ApplicationScoped
-    public static class RequestPanacheRepo implements PanacheRepository<ServiceRequestEntity> {}
+    public static class RequestPanacheRepo implements PanacheRepository<ServiceRequestEntity> {
+    }
 }

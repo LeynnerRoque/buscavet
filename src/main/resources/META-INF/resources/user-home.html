@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light" data-font-size="normal" data-reduced-motion="false" data-marker-size="normal">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8f4">
+    <title>Área do Tutor — BuscaVet</title>
+    <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
+    <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
+    <script>
+        (function () {
+            try {
+                var raw = window.localStorage.getItem("buscavet:preferences");
+                var prefs = raw ? JSON.parse(raw) : {};
+                var themeMode = prefs.theme === "dark" || prefs.theme === "light" || prefs.theme === "system" ? prefs.theme : "light";
+                var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+                var resolvedTheme = themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode;
+                var fontSize = prefs.fontSize === "small" || prefs.fontSize === "large" ? prefs.fontSize : "normal";
+                var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                var reducedMotion = Boolean(prefs.reducedMotion || prefersReduced);
+                var markerSize = prefs.markerSize === "compact" || prefs.markerSize === "large" ? prefs.markerSize : "normal";
+                var lang = prefs.language === "en" || prefs.language === "es" ? prefs.language : "pt-BR";
+                var root = document.documentElement;
+                root.dataset.theme = resolvedTheme;
+                root.dataset.themeMode = themeMode;
+                root.dataset.fontSize = fontSize;
+                root.dataset.reducedMotion = String(reducedMotion);
+                root.dataset.markerSize = markerSize;
+                root.lang = lang;
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#0e1613" : "#f7f8f4");
+            } catch (e) {
+                // Keep safe defaults
+            }
+        })();
+    </script>
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://tiles.openfreemap.org">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
+    <link rel="stylesheet" href="/css/styles.css?v=20261218-redesign">
+    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
+    <script type="module" src="/js/user-home.js?v=20261218-redesign"></script>
+</head>
+<body>
+<a class="skip-link" href="#user-home-main" data-i18n="app.skipToMap">Pular para o mapa</a>
+
+<header class="topbar">
+    <div class="topbar-left">
+        <button class="icon-button" id="open-left-menu" type="button" aria-controls="left-menu-drawer" aria-expanded="false" aria-label="Abrir menu lateral" data-i18n-aria-label="app.openLeftMenu">
+            <span aria-hidden="true">☰</span>
+        </button>
+        <a class="brand" href="/" aria-label="BuscaVet, início" data-i18n-aria-label="app.brandHome">
+            <img class="brand-logo brand-logo-light"
+                 src="/assets/images/logo-buscavet.png"
+                 srcset="/assets/images/logo-buscavet.png 1x, /assets/images/logo-buscavet-hd.png 2x"
+                 alt="BuscaVet"
+                 width="145"
+                 height="40"
+                 decoding="async"
+                 fetchpriority="high">
+            <img class="brand-logo brand-logo-dark"
+                 src="/assets/images/logo-buscavet-dark.png"
+                 srcset="/assets/images/logo-buscavet-dark.png 1x, /assets/images/logo-buscavet-dark-hd.png 2x"
+                 alt="BuscaVet"
+                 width="145"
+                 height="40"
+                 decoding="async">
+        </a>
+    </div>
+    <p class="topbar-note" id="tutor-session-user" data-i18n="tutor.headerSubtitle">Área do Tutor • BuscaVet</p>
+    <div class="topbar-actions">
+        <button class="icon-button notification-bell-btn" id="open-notifications" type="button" aria-controls="notifications-drawer" aria-expanded="false" aria-label="Notificações" data-i18n-aria-label="notifications.title">
+            <svg class="bv-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+            <span class="filter-count-badge" id="notifications-badge" hidden>0</span>
+        </button>
+        <a class="location-button" id="switch-to-vet-home" href="/vet-home.html" hidden data-i18n="menu.profile">Portal do Veterinário</a>
+        <button class="menu-button" id="logout-button" type="button" data-i18n="tutor.logout">Sair</button>
+    </div>
+</header>
+
+<main class="vet-home-shell user-home-shell" id="user-home-main" tabindex="-1">
+    <section class="vet-home-header">
+        <div class="tutor-welcome-block">
+            <div class="tutor-header-avatar" id="tutor-header-avatar" aria-hidden="true"></div>
+            <div>
+                <p class="eyebrow" data-i18n="tutor.eyebrow">ÁREA DO TUTOR</p>
+                <h1><span id="tutor-welcome-title" data-i18n="tutor.welcomeDefault">Olá, tutor</span></h1>
+                <p class="map-caption" data-i18n="tutor.welcomeSubtitle">Encontre clínicas e veterinários próximos e mantenha os dados dos seus animais sempre à mão.</p>
+            </div>
+        </div>
+        <div class="vet-metrics-strip user-metrics-strip">
+            <div class="metric-card">
+                <span class="metric-label" data-i18n="tutor.metricPets">Pets cadastrados</span>
+                <strong class="metric-value" id="metric-pets-total">0</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label" data-i18n="tutor.metricCity">Cidade</span>
+                <strong class="metric-value metric-value-text" id="metric-tutor-city">—</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label" data-i18n="tutor.metricMapResults">Resultados no mapa</span>
+                <strong class="metric-value" id="metric-map-results">0</strong>
+            </div>
+            <button type="button" class="metric-card metric-card-action" id="quick-add-pet-btn">
+                <span class="metric-label" data-i18n="pets.quickActionLabel">Cadastro rápido</span>
+                <strong class="metric-value" data-i18n="pets.addButton">＋ Adicionar pet</strong>
+            </button>
+        </div>
+    </section>
+
+    <nav class="vet-tabs" role="tablist" aria-label="Seções da Área do Tutor" data-i18n-aria-label="tutor.tabsAriaLabel">
+        <button type="button" class="vet-tab is-active" role="tab" aria-selected="true" aria-controls="tab-search" id="tab-btn-search" data-tab="search" data-i18n="tutor.tabSearch">Buscar atendimento</button>
+        <button type="button" class="vet-tab" role="tab" aria-selected="false" aria-controls="tab-care" id="tab-btn-care" data-tab="care">
+            <span data-i18n="tutor.tabCare">Meus Atendimentos</span>
+            <span class="filter-count-badge" id="care-count-badge">0</span>
+        </button>
+        <button type="button" class="vet-tab" role="tab" aria-selected="false" aria-controls="tab-pets" id="tab-btn-pets" data-tab="pets">
+            <span data-i18n="tutor.tabPets">Meus Pets</span>
+            <span class="filter-count-badge" id="pets-count-badge">0</span>
+        </button>
+        <button type="button" class="vet-tab" role="tab" aria-selected="false" aria-controls="tab-tutor-profile" id="tab-btn-profile" data-tab="profile" data-i18n="tutor.tabProfile">Meu Perfil</button>
+    </nav>
+
+    <!-- Aba 1: Busca e Mapa (Reutiliza MapView, Store, SearchBar, Filters e ProfileView) -->
+    <section class="vet-panel is-active" id="tab-search" role="tabpanel" aria-labelledby="tab-btn-search">
+        <div class="user-pet-context-bar" id="user-pet-context-bar">
+            <div class="user-pet-context-copy">
+                <label class="settings-field-label" for="active-pet-select" data-i18n="tutor.activePetLabel">Atendimento para:</label>
+                <select id="active-pet-select" class="user-pet-select" aria-label="Selecionar pet para atendimento" data-i18n-aria-label="tutor.activePetAriaLabel"></select>
+            </div>
+            <div class="user-vet-filters-inline" id="vet-search-filters" hidden>
+                <select id="vet-specialty-filter" class="user-pet-select" aria-label="Filtrar por especialidade" data-i18n-aria-label="care.specialtyFilterAria">
+                    <option value="" data-i18n="care.allSpecialties">Todas as especialidades</option>
+                    <option value="Clínica Geral">Clínica Geral</option>
+                    <option value="Cirurgia">Cirurgia</option>
+                    <option value="Emergência">Emergência</option>
+                    <option value="Dermatologia">Dermatologia</option>
+                    <option value="Ortopedia">Ortopedia</option>
+                    <option value="Odontologia">Odontologia</option>
+                    <option value="Animais Silvestres">Animais Silvestres</option>
+                    <option value="Animais Exóticos">Animais Exóticos</option>
+                    <option value="Internação">Internação</option>
+                </select>
+                <select id="vet-modality-filter" class="user-pet-select" aria-label="Filtrar por modalidade" data-i18n-aria-label="care.modalityFilterAria">
+                    <option value="ALL" data-i18n="care.allModalities">Todas as modalidades</option>
+                    <option value="HOME_VISIT" data-i18n="care.modalityHome">Atendimento domiciliar</option>
+                    <option value="CLINIC" data-i18n="care.modalityClinic">Atendimento na clínica</option>
+                </select>
+            </div>
+            <button type="button" class="text-button" id="context-add-pet-btn" data-i18n="pets.addButton">＋ Adicionar pet</button>
+        </div>
+
+        <div class="user-map-layout">
+            <section class="map-section" id="map-section" aria-label="Mapa de clínicas veterinárias próximas" data-i18n-aria-label="map.sectionLabel">
+                <div class="map-heading">
+                    <div class="map-title-group">
+                        <h2><span class="hero-prefix" id="hero-title-prefix" data-i18n="hero.titlePrefix">Clínicas veterinárias</span> <span data-i18n="hero.titleHighlight">perto de você</span></h2>
+                        <span class="map-caption" id="results-caption" role="status" aria-live="polite" data-i18n="hero.searching">Buscando estabelecimentos na região…</span>
+                    </div>
+                    <div class="map-actions">
+                        <div class="profile-type-switch" id="map-profile-switch" role="group" aria-label="Alternar entre Clínicas e Veterinários" data-i18n-aria-label="tutor.switchProfileGroup">
+                            <button class="location-button profile-type-btn is-active" id="filter-profile-clinics" type="button" data-profile-type="CLINICS" aria-pressed="true">
+                                <span data-i18n="filters.typeClinic">Clínicas</span>
+                            </button>
+                            <button class="location-button profile-type-btn" id="filter-profile-vets" type="button" data-profile-type="VETS" aria-pressed="false">
+                                <span data-i18n="tutor.vetsSwitch">Veterinários</span>
+                            </button>
+                        </div>
+
+                        <form class="search-form" id="search-form" role="search">
+                            <label class="sr-only" for="location-search" data-i18n="search.label">Buscar cidade, bairro ou CEP</label>
+                            <span aria-hidden="true">⌕</span>
+                            <input id="location-search" type="search" placeholder="Cidade, bairro ou CEP" data-i18n-placeholder="search.placeholder" autocomplete="off">
+                            <button id="search-button" type="submit" data-i18n="search.button">Buscar</button>
+                        </form>
+                        <button class="location-button" id="locate-button" type="button">
+                            <span aria-hidden="true">◎</span> <span class="btn-label" data-i18n="actions.myLocation">Minha localização</span>
+                        </button>
+                        <button class="location-button filter-button" id="open-filters" type="button" aria-controls="filter-panel" aria-expanded="false">
+                            <span aria-hidden="true">☰</span> <span class="btn-label" data-i18n="actions.filters">Filtros</span>
+                            <span class="filter-count-badge" id="filter-count-badge" hidden></span>
+                        </button>
+                    </div>
+                </div>
+                <div class="map-frame">
+                    <div id="map" role="application" aria-label="Mapa interativo com estabelecimentos veterinários" data-i18n-aria-label="map.ariaLabel"></div>
+                    <div class="map-view-switch" role="group" aria-label="Modo de visualização do mapa" data-i18n-aria-label="map.viewModeGroup">
+                        <button class="map-view-option is-active" id="mode-2d" type="button" aria-pressed="true">2D</button>
+                        <button class="map-view-option" id="mode-3d" type="button" aria-pressed="false">3D</button>
+                    </div>
+                    <div class="map-legend">
+                        <span class="legend-item"><span class="legend-dot" aria-hidden="true"></span> <span id="legend-entity-label" data-i18n="map.legendEstablishments">Estabelecimentos</span></span>
+                        <span class="legend-item"><span class="legend-dot legend-user" aria-hidden="true"></span> <span data-i18n="map.legendUser">Sua localização</span></span>
+                    </div>
+                </div>
+                <p class="map-message" id="map-message" role="status" aria-live="polite"></p>
+            </section>
+
+            <aside class="profile-panel" id="profile-panel" role="region" aria-label="Ficha do estabelecimento ou profissional" data-i18n-aria-label="profile.panelAriaLabel" aria-hidden="true">
+                <button class="close-button" id="close-profile" type="button" aria-label="Fechar ficha" data-i18n-aria-label="profile.closeAriaLabel">×</button>
+                <div class="profile-content" id="profile-content"></div>
+            </aside>
+        </div>
+
+        <section class="user-results-section" aria-label="Lista de resultados próximos" data-i18n-aria-label="tutor.resultsListAriaLabel">
+            <div class="section-row">
+                <h2 data-i18n="tutor.nearbyResultsTitle">Resultados ordenados por distância</h2>
+                <span class="map-caption" id="user-results-count"></span>
+            </div>
+            <div class="user-results-grid" id="user-results-list"></div>
+        </section>
+    </section>
+
+    <!-- Aba 1.5: Meus Atendimentos -->
+    <section class="vet-panel" id="tab-care" role="tabpanel" aria-labelledby="tab-btn-care" hidden>
+        <div class="section-row">
+            <div>
+                <h2 data-i18n="tutor.tabCare">Meus Atendimentos</h2>
+                <p class="map-caption" data-i18n="care.tutorIntro">Acompanhe solicitações, agendamentos, deslocamento domiciliar, chat e avaliações.</p>
+            </div>
+            <button type="button" class="text-button" id="refresh-tutor-care-btn" data-i18n="care.refreshButton">Atualizar</button>
+        </div>
+        <div class="care-subtabs" role="tablist" aria-label="Categorias de atendimentos">
+            <button type="button" class="care-subtab is-active" data-care-bucket="pending"><span data-i18n="care.bucketPending">Solicitações</span> <span class="filter-count-badge" id="tutor-bucket-pending">0</span></button>
+            <button type="button" class="care-subtab" data-care-bucket="upcoming"><span data-i18n="care.bucketUpcoming">Próximos</span> <span class="filter-count-badge" id="tutor-bucket-upcoming">0</span></button>
+            <button type="button" class="care-subtab" data-care-bucket="in_progress"><span data-i18n="care.bucketInProgress">Em andamento</span> <span class="filter-count-badge" id="tutor-bucket-in_progress">0</span></button>
+            <button type="button" class="care-subtab" data-care-bucket="history"><span data-i18n="care.bucketHistory">Histórico</span> <span class="filter-count-badge" id="tutor-bucket-history">0</span></button>
+        </div>
+        <div class="requests-list" id="tutor-care-list"></div>
+        <div class="care-reputation-card" id="tutor-reviews-summary"></div>
+    </section>
+
+    <!-- Aba 2: Meus Pets -->
+    <section class="vet-panel" id="tab-pets" role="tabpanel" aria-labelledby="tab-btn-pets" hidden>
+        <div class="section-row">
+            <div>
+                <h2 data-i18n="pets.sectionTitle">Meus animais cadastrados</h2>
+                <p class="map-caption" data-i18n="pets.sectionSubtitle">Cadastre quantos pets desejar de diferentes espécies para agilizar seus atendimentos.</p>
+            </div>
+            <button type="button" class="menu-button" id="pets-tab-add-btn" data-i18n="pets.addButton">＋ Adicionar pet</button>
+        </div>
+        <div id="pets-list"></div>
+    </section>
+
+    <!-- Aba 3: Meu Perfil -->
+    <section class="vet-panel" id="tab-tutor-profile" role="tabpanel" aria-labelledby="tab-btn-profile" hidden>
+        <div class="tutor-profile-layout">
+            <form class="vet-form vet-home-form" id="tutor-profile-form">
+                <div class="section-row">
+                    <h2 data-i18n="tutor.profileFormTitle">Dados do tutor</h2>
+                </div>
+
+                <div class="photo-uploader-row">
+                    <div class="photo-avatar-box" id="tutor-photo-box">
+                        <span class="photo-avatar-placeholder" id="tutor-photo-placeholder" aria-hidden="true">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        </span>
+                        <img id="tutor-photo-preview" class="photo-avatar-img" alt="Foto do tutor" hidden>
+                    </div>
+                    <div class="photo-uploader-controls">
+                        <span class="settings-field-label" data-i18n="tutor.photoLabel">Foto do tutor (opcional)</span>
+                        <p class="settings-hint" data-i18n="tutor.photoHint">PNG, JPEG ou WebP, até 10 MB.</p>
+                        <div class="photo-uploader-actions">
+                            <button type="button" class="text-button" id="tutor-photo-trigger" data-i18n="tutor.choosePhoto">Escolher foto</button>
+                            <button type="button" class="text-button" id="tutor-photo-remove" hidden data-i18n="pets.removePhoto">Remover foto</button>
+                        </div>
+                        <input id="tutor-photo-file" name="photoFile" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+                    </div>
+                </div>
+
+                <label for="tutor-fullname" data-i18n="auth.fullName">Nome completo</label>
+                <input id="tutor-fullname" name="fullName" type="text" required maxlength="180" autocomplete="name">
+
+                <label for="tutor-email" data-i18n="auth.email">E-mail</label>
+                <input id="tutor-email" name="email" type="email" readonly>
+
+                <div class="coordinate-grid">
+                    <div>
+                        <label for="tutor-phone" data-i18n="auth.phoneOptional">Telefone / WhatsApp (opcional)</label>
+                        <input id="tutor-phone" name="phone" type="tel" maxlength="50" autocomplete="tel" placeholder="(11) 99999-0000" data-i18n-placeholder="auth.phonePlaceholder">
+                    </div>
+                    <div>
+                        <label for="tutor-city" data-i18n="auth.cityOptional">Cidade (opcional)</label>
+                        <input id="tutor-city" name="city" type="text" maxlength="120" autocomplete="address-level2" placeholder="Ex.: Campinas" data-i18n-placeholder="auth.cityPlaceholder">
+                    </div>
+                </div>
+
+                <fieldset class="specialty-fieldset tutor-lgpd-box">
+                    <legend data-i18n="tutor.privacySectionTitle">Privacidade e comunicações (LGPD)</legend>
+                    <p class="settings-hint" id="tutor-privacy-status"></p>
+                    <label class="auth-checkbox-row is-optional">
+                        <input id="tutor-marketing-consent" name="marketingConsent" type="checkbox">
+                        <span data-i18n="auth.marketingConsent">Desejo receber novidades e comunicações do BuscaVet por e-mail (opcional).</span>
+                    </label>
+                </fieldset>
+
+                <p class="drawer-message" id="tutor-profile-message" role="status" aria-live="polite"></p>
+                <button type="submit" class="submit-button" id="save-tutor-profile" data-i18n="tutor.saveProfile">Salvar alterações</button>
+            </form>
+        </div>
+    </section>
+</main>
+
+<!-- Menu Lateral Esquerdo -->
+<div class="drawer-backdrop" id="left-drawer-backdrop"></div>
+<aside class="left-drawer" id="left-menu-drawer" role="dialog" aria-modal="true" aria-label="Menu principal" data-i18n-aria-label="menu.ariaLabel" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow" data-i18n="menu.eyebrow">MENU</p>
+            <img class="drawer-brand-logo brand-logo-light" src="/assets/images/logo-buscavet.png" srcset="/assets/images/logo-buscavet.png 1x, /assets/images/logo-buscavet-hd.png 2x" alt="BuscaVet" width="109" height="30">
+            <img class="drawer-brand-logo brand-logo-dark" src="/assets/images/logo-buscavet-dark.png" srcset="/assets/images/logo-buscavet-dark.png 1x, /assets/images/logo-buscavet-dark-hd.png 2x" alt="BuscaVet" width="109" height="30">
+        </div>
+        <button class="close-button" id="close-left-menu" type="button" aria-label="Fechar menu" data-i18n-aria-label="menu.closeAriaLabel">×</button>
+    </div>
+    <nav class="left-menu-list" aria-label="Opções do menu" data-i18n-aria-label="menu.optionsAriaLabel">
+        <button class="left-menu-item is-available" id="open-settings" type="button" data-menu-action="settings" aria-controls="settings-drawer">
+            <span class="left-menu-icon" aria-hidden="true">⚙</span>
+            <span data-i18n="menu.settings">Configurações</span>
+            <span class="menu-chevron" aria-hidden="true">›</span>
+        </button>
+        <button class="left-menu-item is-available" type="button" data-menu-action="go-search">
+            <span class="left-menu-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </span>
+            <span data-i18n="tutor.tabSearch">Buscar atendimento</span>
+        </button>
+        <button class="left-menu-item is-available" type="button" data-menu-action="go-care">
+            <span class="left-menu-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <span data-i18n="tutor.tabCare">Meus Atendimentos</span>
+            <small class="menu-badge" id="menu-care-badge">0</small>
+        </button>
+        <button class="left-menu-item is-available" type="button" data-menu-action="go-pets">
+            <span class="left-menu-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>
+            </span>
+            <span data-i18n="tutor.tabPets">Meus Pets</span>
+        </button>
+        <button class="left-menu-item is-available" type="button" data-menu-action="go-profile">
+            <span class="left-menu-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </span>
+            <span data-i18n="tutor.tabProfile">Meu Perfil</span>
+        </button>
+        <button class="left-menu-item is-available" id="menu-vet-portal-item" type="button" data-menu-action="vet-home" hidden>
+            <span class="left-menu-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>
+            </span>
+            <span data-i18n="menu.profile">Portal do Veterinário</span>
+            <small class="menu-badge">Vet Home</small>
+        </button>
+    </nav>
+    <p class="drawer-message" id="left-menu-message" role="status" aria-live="polite"></p>
+</aside>
+
+<!-- Central de Configurações (reutilizada integralmente) -->
+<div class="drawer-backdrop" id="settings-backdrop"></div>
+<aside class="vet-drawer settings-drawer" id="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2 id="settings-title" data-i18n="settings.title">Configurações</h2>
+        </div>
+        <button class="close-button" id="close-settings" type="button" aria-label="Fechar configurações" data-i18n-aria-label="settings.closeAriaLabel">×</button>
+    </div>
+    <p class="drawer-intro" data-i18n="settings.intro">Personalize aparência, acessibilidade, idioma e preferências do mapa.</p>
+    <div class="settings-body">
+        <div id="settings-appearance"></div>
+        <div id="settings-accessibility"></div>
+        <div id="settings-language"></div>
+        <div id="settings-map-prefs"></div>
+    </div>
+    <div class="settings-footer">
+        <p class="drawer-message is-success" id="settings-status" role="status" aria-live="polite"></p>
+        <button class="text-button settings-reset-btn" id="reset-settings" type="button" data-i18n="settings.resetDefaults">Restaurar padrões</button>
+    </div>
+</aside>
+
+<!-- Painel de Filtros (reutilizado integralmente) -->
+<div class="drawer-backdrop" id="filter-backdrop"></div>
+<aside class="vet-drawer filter-drawer" id="filter-panel" role="dialog" aria-modal="true" aria-labelledby="filters-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2 id="filters-title" data-i18n="filters.title">Filtros</h2>
+        </div>
+        <button class="close-button" id="close-filters" type="button" aria-label="Fechar filtros" data-i18n-aria-label="filters.closeAriaLabel">×</button>
+    </div>
+    <p class="drawer-intro" data-i18n="filters.intro">Combine opções para refinar as clínicas veterinárias exibidas no mapa.</p>
+    <form class="vet-form filter-form" id="filters-form">
+        <fieldset class="specialty-fieldset">
+            <legend data-i18n="filters.hours">Funcionamento</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="radio" name="hours" value="all" checked><span data-i18n="filters.hoursAll">Todos</span></label>
+                <label class="specialty-option"><input type="radio" name="hours" value="open_now"><span data-i18n="filters.hoursOpenNow">Aberto agora</span></label>
+                <label class="specialty-option"><input type="radio" name="hours" value="24h"><span data-i18n="filters.hours24h">Somente 24 horas</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend data-i18n="filters.type">Tipo</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="checkbox" name="types" value="CLINIC"><span data-i18n="filters.typeClinic">Clínicas</span></label>
+                <label class="specialty-option"><input type="checkbox" name="types" value="HOSPITAL"><span data-i18n="filters.typeHospital">Hospitais</span></label>
+                <label class="specialty-option"><input type="checkbox" name="types" value="OFFICE"><span data-i18n="filters.typeOffice">Consultórios</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend data-i18n="filters.care">Atendimento</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="checkbox" name="wildAnimals"><span data-i18n="filters.wildAnimals">Animais silvestres</span></label>
+                <label class="specialty-option"><input type="checkbox" name="exoticAnimals"><span data-i18n="filters.exoticAnimals">Animais exóticos</span></label>
+                <label class="specialty-option"><input type="checkbox" name="emergency"><span data-i18n="filters.emergency">Emergência</span></label>
+                <label class="specialty-option"><input type="checkbox" name="surgery"><span data-i18n="filters.surgery">Cirurgias</span></label>
+                <label class="specialty-option"><input type="checkbox" name="hospitalization"><span data-i18n="filters.hospitalization">Internação</span></label>
+            </div>
+        </fieldset>
+
+        <fieldset class="specialty-fieldset">
+            <legend data-i18n="filters.distance">Distância</legend>
+            <div class="specialty-options">
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="2" checked><span>2 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="5"><span>5 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="10"><span>10 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="20"><span>20 km</span></label>
+                <label class="specialty-option"><input type="radio" name="radiusKm" value="30"><span>30 km</span></label>
+            </div>
+        </fieldset>
+
+        <div class="filter-actions">
+            <button class="text-button filter-reset-btn" id="reset-filters" type="button" data-i18n="filters.reset">Limpar</button>
+            <button class="submit-button" type="submit" data-i18n="filters.apply">Aplicar filtros</button>
+        </div>
+    </form>
+</aside>
+
+<!-- Drawer de Cadastro / Edição de Pet -->
+<div class="drawer-backdrop" id="pet-drawer-backdrop"></div>
+<aside class="vet-drawer" id="pet-drawer" role="dialog" aria-modal="true" aria-labelledby="pet-drawer-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow" data-i18n="pets.eyebrow">MEUS PETS</p>
+            <h2 id="pet-drawer-title" data-i18n="pets.addTitle">Adicionar animal</h2>
+        </div>
+        <button class="close-button" id="close-pet-drawer" type="button" aria-label="Fechar formulário do pet" data-i18n-aria-label="pets.closeAriaLabel">×</button>
+    </div>
+    <p class="drawer-intro" data-i18n="pets.formIntro">Informe os dados básicos do animal. Detalhes adicionais são opcionais.</p>
+
+    <form class="vet-form" id="pet-form">
+        <div class="photo-uploader-row">
+            <div class="photo-avatar-box" id="pet-photo-box">
+                <span class="photo-avatar-placeholder" id="pet-photo-placeholder" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                </span>
+                <img id="pet-photo-preview" class="photo-avatar-img" alt="Foto do pet" hidden>
+            </div>
+            <div class="photo-uploader-controls">
+                <span class="settings-field-label" data-i18n="pets.photoFieldLabel">Foto do pet (opcional)</span>
+                <p class="settings-hint" data-i18n="tutor.photoHint">PNG, JPEG ou WebP, até 10 MB.</p>
+                <div class="photo-uploader-actions">
+                    <button type="button" class="text-button" id="pet-photo-trigger" data-i18n="tutor.choosePhoto">Escolher foto</button>
+                    <button type="button" class="text-button" id="pet-photo-remove" hidden data-i18n="pets.removePhoto">Remover foto</button>
+                </div>
+                <input id="pet-photo-file" name="photoFile" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+            </div>
+        </div>
+
+        <label for="pet-name" data-i18n="pets.name">Nome do animal</label>
+        <input id="pet-name" name="name" type="text" required maxlength="120" placeholder="Ex.: Thor, Mel, Chico" data-i18n-placeholder="pets.namePlaceholder">
+
+        <div class="coordinate-grid">
+            <div>
+                <label for="pet-species" data-i18n="pets.species">Espécie</label>
+                <select id="pet-species" name="species" required></select>
+            </div>
+            <div>
+                <label for="pet-size" data-i18n="pets.sizeLabel">Porte</label>
+                <select id="pet-size" name="size"></select>
+            </div>
+        </div>
+
+        <label for="pet-breed-select" data-i18n="pets.breedOptional">Raça (opcional)</label>
+        <select id="pet-breed-select" name="breedSelect"></select>
+
+        <div id="pet-breed-custom-wrap" hidden>
+            <label for="pet-breed-custom" data-i18n="pets.breedCustomLabel">Qual raça?</label>
+            <input id="pet-breed-custom" name="breedCustom" type="text" maxlength="120" placeholder="Informe a raça" data-i18n-placeholder="pets.breedCustomPlaceholder">
+        </div>
+
+        <details class="pet-extra-details" id="pet-extra-details">
+            <summary data-i18n="pets.additionalDetailsSummary">Informações adicionais (opcional)</summary>
+            <div class="pet-extra-body">
+                <div>
+                    <label for="pet-sex" data-i18n="pets.sexLabel">Sexo</label>
+                    <select id="pet-sex" name="sex"></select>
+                </div>
+
+                <div class="coordinate-grid">
+                    <div>
+                        <label for="pet-birthdate" data-i18n="pets.birthDateLabel">Data de nascimento</label>
+                        <input id="pet-birthdate" name="birthDate" type="date">
+                    </div>
+                    <div>
+                        <label for="pet-approx-age" data-i18n="pets.approxAgeLabel">Ou idade aproximada</label>
+                        <input id="pet-approx-age" name="approximateAge" type="text" maxlength="60" placeholder="Ex.: 2 anos" data-i18n-placeholder="pets.approxAgePlaceholder">
+                    </div>
+                </div>
+
+                <label for="pet-notes" data-i18n="pets.notesLabel">Observações gerais</label>
+                <textarea id="pet-notes" name="notes" rows="3" maxlength="600" placeholder="Ex.: porte dócil, prefere atendimento calmo" data-i18n-placeholder="pets.notesPlaceholder"></textarea>
+            </div>
+        </details>
+
+        <p class="drawer-message" id="pet-form-message" role="status" aria-live="polite"></p>
+        <button type="submit" class="submit-button" id="pet-submit-btn" data-i18n="pets.saveNew">Salvar animal</button>
+    </form>
+</aside>
+
+<!-- Drawer Guiado de Solicitação de Atendimento (6 etapas) -->
+<div class="drawer-backdrop" id="care-wizard-backdrop"></div>
+<aside class="vet-drawer care-drawer" id="care-wizard-drawer" role="dialog" aria-modal="true" aria-labelledby="care-wizard-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2 id="care-wizard-title" data-i18n="tutor.requestCareTitle">Solicitar atendimento</h2>
+        </div>
+        <button class="close-button" id="close-care-wizard" type="button" aria-label="Fechar solicitação" data-i18n-aria-label="common.close">×</button>
+    </div>
+    <div id="care-wizard-content"></div>
+</aside>
+
+<!-- Drawer de Detalhes, Deslocamento, Chat e Avaliação -->
+<div class="drawer-backdrop" id="care-detail-backdrop"></div>
+<aside class="vet-drawer care-drawer" id="care-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="care-detail-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">ATENDIMENTO</p>
+            <h2 id="care-detail-title" data-i18n="care.detailTitle">Detalhes do atendimento</h2>
+        </div>
+        <button class="close-button" id="close-care-detail" type="button" aria-label="Fechar detalhes" data-i18n-aria-label="common.close">×</button>
+    </div>
+    <div id="care-detail-content"></div>
+</aside>
+
+<!-- Drawer de Notificações Internas -->
+<div class="drawer-backdrop" id="notifications-backdrop"></div>
+<aside class="vet-drawer" id="notifications-drawer" role="dialog" aria-modal="true" aria-labelledby="notifications-title" aria-hidden="true">
+    <div class="drawer-heading">
+        <div>
+            <p class="eyebrow">BUSCAVET</p>
+            <h2 id="notifications-title" data-i18n="notifications.title">Notificações</h2>
+        </div>
+        <button class="close-button" id="close-notifications" type="button" aria-label="Fechar notificações" data-i18n-aria-label="common.close">×</button>
+    </div>
+    <div class="section-row">
+        <button type="button" class="text-button" id="mark-all-notifications-btn" data-i18n="notifications.markAllRead">Marcar todas como lidas</button>
+    </div>
+    <div class="notifications-list" id="notifications-list"></div>
+</aside>
+</body>
+</html>

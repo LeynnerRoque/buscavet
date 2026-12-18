@@ -15,7 +15,17 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
     @Override
     public Response toResponse(RuntimeException exception) {
         if (exception instanceof WebApplicationException webApplicationException) {
-            return webApplicationException.getResponse();
+            Response original = webApplicationException.getResponse();
+            if (original.hasEntity()) {
+                return original;
+            }
+            String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                    ? exception.getMessage()
+                    : original.getStatusInfo().getReasonPhrase();
+            return Response.status(original.getStatus())
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(new ApiError(message))
+                    .build();
         }
         if (exception instanceof VetAlreadyExistsException) {
             return error(Response.Status.CONFLICT, exception.getMessage());

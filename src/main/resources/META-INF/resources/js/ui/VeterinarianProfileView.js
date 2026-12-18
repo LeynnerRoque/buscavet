@@ -1,3 +1,5 @@
+import { createStarDisplay } from "./StarRatingComponent.js";
+
 export class VeterinarianProfileView {
     constructor(panel, content, onClose, onVisibilityChange, i18n = null) {
         this.panel = panel;
@@ -8,6 +10,7 @@ export class VeterinarianProfileView {
         this.closeButton = document.querySelector("#close-profile");
         this.closeButton.addEventListener("click", onClose);
         this.lastSelected = null;
+        this.serviceRequestConfig = null;
 
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && this.isOpen()) {
@@ -23,6 +26,13 @@ export class VeterinarianProfileView {
 
     isOpen() {
         return this.panel.classList.contains("is-open");
+    }
+
+    setServiceRequestConfig(config) {
+        this.serviceRequestConfig = config;
+        if (this.lastSelected) {
+            this.rerender();
+        }
     }
 
     rerender() {
@@ -177,17 +187,35 @@ export class VeterinarianProfileView {
 
     renderVeterinarian(veterinarian) {
         const notInformed = this.t("common.notInformed");
-        const initials = veterinarian.nome.split(/\s+/).slice(0, 2).map((part) => part[0]).join("");
-        const avatar = this.element("div", "profile-avatar", initials);
-        avatar.setAttribute("aria-hidden", "true");
+        const yesLabel = this.t("common.yes");
+        const initials = (veterinarian.nome || "BV").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+        let avatar;
+        if (veterinarian.photoUrl) {
+            avatar = document.createElement("img");
+            avatar.className = "pet-avatar-photo";
+            avatar.src = veterinarian.photoUrl;
+            avatar.alt = veterinarian.nome || "Veterinário";
+        } else {
+            avatar = this.element("div", "profile-avatar", initials || "BV");
+            avatar.setAttribute("aria-hidden", "true");
+        }
         const label = this.element("p", "profile-label", this.t("profile.registeredProfessional"));
-        const name = this.element("h2", "profile-name", veterinarian.nome);
-        const crmv = this.element("p", "profile-crmv", `${veterinarian.crmv} · ${veterinarian.cidade}`);
+        const name = this.element("h2", "profile-name", veterinarian.nome || notInformed);
+        const distancePart = Number.isFinite(veterinarian.distanceKm) && this.i18n
+            ? ` · ${this.i18n.formatDistance(veterinarian.distanceKm)}`
+            : "";
+        const crmv = this.element("p", "profile-crmv", `${veterinarian.crmv || notInformed} · ${veterinarian.cidade || notInformed}${distancePart}`);
         const specialtyTitle = this.element("p", "detail-title", this.t("profile.specialties"));
         const specialties = this.element("div", "specialty-list");
-        veterinarian.especialidades.forEach((specialty) => {
-            specialties.append(this.element("span", "specialty", specialty.nome));
-        });
+        const rawSpecs = Array.isArray(veterinarian.especialidades) ? veterinarian.especialidades : [];
+        if (rawSpecs.length === 0) {
+            specialties.append(this.element("span", "specialty specialty-muted", notInformed));
+        } else {
+            rawSpecs.forEach((specialty) => {
+                const specName = typeof specialty === "string" ? specialty : specialty?.nome;
+                if (specName) specialties.append(this.element("span", "specialty", specName));
+            });
+        }
         const firstDivider = this.element("div", "profile-divider");
         const contactTitle = this.element("p", "detail-title", this.t("profile.contact"));
         const contacts = this.element("div", "contact-list");
@@ -200,21 +228,209 @@ export class VeterinarianProfileView {
                 : this.infoRow("✉", this.t("profile.email"), notInformed)
         );
 
+        const nodes = [avatar, label, name, crmv, firstDivider, specialtyTitle, specialties];
+
+        if (veterinarian.isPortalProfile) {
+            const careDivider = this.element("div", "profile-divider");
+            const careTitle = this.element("p", "detail-title", this.t("profile.careInfo"));
+            const careGrid = this.element("dl", "detail-grid");
+            const ratingDisplay = veterinarian.reviewCount > 0
+                ? `★ ${Number(veterinarian.averageRating || 0).toFixed(1)} (${veterinarian.reviewCount})`
+                : this.t("reviews.noReviewsYet");
+            const modalityDisplay = veterinarian.homeService
+                ? `${this.t("care.modalityClinic")} · ${this.t("care.modalityHome")}`
+                : this.t("care.modalityClinic");
+            careGrid.append(
+                this.detailPair(this.t("reviews.ratingLabel"), ratingDisplay),
+                this.detailPair(this.t("care.modalityLabel"), modalityDisplay),
+                this.detailPair(this.t("profile.open24h"), veterinarian.open24Hours ? yesLabel : notInformed),
+                this.detailPair(this.t("tutor.homeService"), veterinarian.homeService ? yesLabel : notInformed),
+                this.detailPair(
+                    this.t("tutor.insurances"),
+                    veterinarian.acceptsInsurance && Array.isArray(veterinarian.insurances) && veterinarian.insurances.length
+                        ? veterinarian.insurances.join(", ")
+                        : notInformed
+                )
+            );
+            nodes.push(careDivider, careTitle, careGrid);
+        }
+
         const secondDivider = this.element("div", "profile-divider");
         const routeUrl = `https://www.google.com/maps/dir/?api=1&destination=${veterinarian.latitude},${veterinarian.longitude}`;
         const actions = this.element("div", "profile-actions");
-        if (veterinarian.telefone) {
+        if (veterinarian.isPortalProfile && this.serviceRequestConfig?.onStartWizard) {
+            const startWizardBtn = this.element("button", "profile-action-btn is-primary", this.t("tutor.requestCareButton"));
+            startWizardBtn.type = "button";
+            startWizardBtn.addEventListener("click", (e) => {
+                this.serviceRequestConfig.onStartWizard(veterinarian, e.currentTarget);
+            });
+            actions.append(startWizardBtn);
+        } else if (veterinarian.telefone) {
             actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary"));
         }
         actions.append(this.actionLink(this.t("profile.actionRoute"), routeUrl, "profile-action-btn is-accent", true));
 
+        nodes.push(secondDivider, contactTitle, contacts, actions);
+
+        if (veterinarian.isPortalProfile && this.serviceRequestConfig?.onSubmit && !this.serviceRequestConfig?.onStartWizard) {
+            nodes.push(this.buildServiceRequestSection(veterinarian));
+        }
+
         const meta = this.element("div", "profile-source-meta");
         meta.append(this.element("p", "", this.t("profile.buscavetSource")));
+        nodes.push(meta);
 
-        this.content.replaceChildren(
-            avatar, label, name, crmv, firstDivider, specialtyTitle, specialties,
-            secondDivider, contactTitle, contacts, actions, meta
-        );
+        let reviewsSlot = null;
+        if (veterinarian.isPortalProfile && veterinarian.id) {
+            reviewsSlot = this.element("div", "profile-public-reviews");
+            nodes.splice(nodes.length - 1, 0, reviewsSlot);
+        }
+
+        this.content.replaceChildren(...nodes);
+
+        if (reviewsSlot) {
+            this.loadPublicReviewsInto(veterinarian.id, reviewsSlot);
+        }
+    }
+
+    async loadPublicReviewsInto(vetProfileId, container) {
+        try {
+            const res = await fetch(`/api/vet-portal/public/profiles/${encodeURIComponent(vetProfileId)}/reviews`);
+            if (!res.ok) return;
+            const rep = await res.json();
+            if (!rep || !Array.isArray(rep.reviews) || rep.reviews.length === 0) return;
+            if (!container.isConnected) return;
+
+            const divider = this.element("div", "profile-divider");
+            const title = this.element("p", "detail-title", `${this.t("reviews.sectionTitle")} (${Number(rep.averageRating || 0).toFixed(1).replace(".", ",")} · ${rep.reviewCount})`);
+            const list = this.element("div", "profile-reviews-list");
+            rep.reviews.slice(0, 3).forEach((rev) => {
+                const item = this.element("div", "review-card");
+                const top = this.element("div", "request-card-top");
+                top.append(
+                    this.element("strong", "", rev.reviewerName),
+                    createStarDisplay(rev.overallRating, { i18n: this.i18n, size: 14, showLabel: true })
+                );
+                item.append(top);
+                if (rev.comment) {
+                    item.append(this.element("p", "", rev.comment));
+                }
+                list.append(item);
+            });
+            container.replaceChildren(divider, title, list);
+        } catch {
+            // Optional progressive enhancement
+        }
+    }
+
+    buildServiceRequestSection(veterinarian) {
+        const wrapper = this.element("div", "profile-service-request");
+        const divider = this.element("div", "profile-divider");
+        const title = this.element("p", "detail-title", this.t("tutor.requestCareTitle"));
+        const form = document.createElement("form");
+        form.className = "vet-form profile-request-form";
+
+        const pets = this.serviceRequestConfig.getPets?.() ?? [];
+        const selectedPetId = this.serviceRequestConfig.getSelectedPetId?.() ?? "";
+
+        const petNameLabel = this.element("label", "", this.t("pets.name"));
+        const petNameInput = document.createElement("input");
+        petNameInput.type = "text";
+        petNameInput.required = true;
+        petNameInput.maxLength = 120;
+        petNameInput.placeholder = this.t("pets.namePlaceholder");
+        petNameLabel.append(petNameInput);
+
+        const petSpeciesLabel = this.element("label", "", this.t("pets.species"));
+        const petSpeciesInput = document.createElement("input");
+        petSpeciesInput.type = "text";
+        petSpeciesInput.maxLength = 80;
+        petSpeciesInput.placeholder = this.t("pets.speciesPlaceholder");
+        petSpeciesLabel.append(petSpeciesInput);
+
+        if (pets.length > 0) {
+            const petSelectLabel = this.element("label", "", this.t("tutor.selectRegisteredPet"));
+            const petSelect = document.createElement("select");
+            const manualOpt = document.createElement("option");
+            manualOpt.value = "";
+            manualOpt.textContent = this.t("tutor.otherPetOption");
+            petSelect.append(manualOpt);
+            pets.forEach((pet) => {
+                const opt = document.createElement("option");
+                opt.value = String(pet.id);
+                const speciesLabel = this.t(`pets.species.${pet.species}`);
+                opt.textContent = `${pet.name} (${speciesLabel})`;
+                petSelect.append(opt);
+            });
+            const applySelectedPet = (idValue) => {
+                const match = pets.find((p) => String(p.id) === String(idValue));
+                if (match) {
+                    petNameInput.value = match.name || "";
+                    petSpeciesInput.value = this.t(`pets.species.${match.species}`);
+                }
+            };
+            petSelect.addEventListener("change", () => applySelectedPet(petSelect.value));
+            if (selectedPetId) {
+                petSelect.value = String(selectedPetId);
+                applySelectedPet(selectedPetId);
+            }
+            petSelectLabel.append(petSelect);
+            form.append(petSelectLabel);
+        }
+
+        const serviceLabel = this.element("label", "", this.t("tutor.serviceType"));
+        const serviceSelect = document.createElement("select");
+        ["Consulta", "Vacinação", "Retorno", "Atendimento domiciliar", "Emergência", "Outro"].forEach((optionText) => {
+            const opt = document.createElement("option");
+            opt.value = optionText;
+            opt.textContent = optionText;
+            serviceSelect.append(opt);
+        });
+        serviceLabel.append(serviceSelect);
+
+        const notesLabel = this.element("label", "", this.t("tutor.requestNotes"));
+        const notesInput = document.createElement("textarea");
+        notesInput.rows = 2;
+        notesInput.maxLength = 600;
+        notesInput.placeholder = this.t("tutor.requestNotesPlaceholder");
+        notesLabel.append(notesInput);
+
+        const feedback = this.element("p", "drawer-message", "");
+        feedback.setAttribute("role", "status");
+        feedback.setAttribute("aria-live", "polite");
+
+        const submitBtn = this.element("button", "submit-button", this.t("tutor.sendRequest"));
+        submitBtn.type = "submit";
+
+        form.append(petNameLabel, petSpeciesLabel, serviceLabel, notesLabel, feedback, submitBtn);
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            feedback.classList.remove("is-success");
+            feedback.textContent = this.t("tutor.sendingRequest");
+            submitBtn.disabled = true;
+            try {
+                const tutorName = this.serviceRequestConfig.getTutorName?.() || "Tutor BuscaVet";
+                await this.serviceRequestConfig.onSubmit(veterinarian.id, {
+                    tutorName,
+                    petName: petNameInput.value.trim(),
+                    petSpecies: petSpeciesInput.value.trim() || "Pet",
+                    serviceType: serviceSelect.value,
+                    insuranceName: "",
+                    notes: notesInput.value.trim()
+                });
+                feedback.classList.add("is-success");
+                feedback.textContent = this.t("tutor.requestSentSuccess");
+                notesInput.value = "";
+            } catch (error) {
+                feedback.textContent = error.message || this.t("tutor.requestSentError");
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+
+        wrapper.append(divider, title, form);
+        return wrapper;
     }
 
     infoRow(icon, fieldLabel, value) {

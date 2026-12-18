@@ -35,3 +35,46 @@ export function trapFocusInContainer(event, container) {
         first.focus();
     }
 }
+
+export class FocusTrap {
+    constructor(container, { onEscape } = {}) {
+        this.container = container;
+        this.onEscape = onEscape;
+        this.previousFocus = null;
+        this.active = false;
+        this.handleKeydown = (event) => {
+            if (!this.active) return;
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.onEscape?.();
+                return;
+            }
+            trapFocusInContainer(event, this.container);
+        };
+    }
+
+    activate(triggerElement = null) {
+        this.previousFocus = triggerElement || document.activeElement;
+        if (!this.active) {
+            this.active = true;
+            document.addEventListener("keydown", this.handleKeydown);
+        }
+        const focusables = getFocusableElements(this.container);
+        if (focusables.length > 0) {
+            focusables[0].focus();
+        } else {
+            this.container?.focus?.();
+        }
+    }
+
+    deactivate({ restoreFocus = true } = {}) {
+        if (this.active) {
+            this.active = false;
+            document.removeEventListener("keydown", this.handleKeydown);
+        }
+        if (restoreFocus && this.previousFocus && typeof this.previousFocus.focus === "function") {
+            this.previousFocus.focus();
+        }
+        this.previousFocus = null;
+    }
+}

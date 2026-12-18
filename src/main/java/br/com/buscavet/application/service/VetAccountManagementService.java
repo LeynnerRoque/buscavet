@@ -4,9 +4,14 @@ import br.com.buscavet.application.dto.VetProfileDtos.CreateServiceRequestPayloa
 import br.com.buscavet.application.dto.VetProfileDtos.ServiceRequestResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileUpsertRequest;
+import br.com.buscavet.domain.model.AccountRole;
+import br.com.buscavet.domain.model.ReputationSummary;
 import br.com.buscavet.domain.model.ServiceRequestItem;
+import br.com.buscavet.domain.model.ServiceRequestStatus;
+import br.com.buscavet.domain.model.VetAccount;
 import br.com.buscavet.domain.model.VetProfile;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
+import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -22,13 +27,19 @@ import java.util.Optional;
 public class VetAccountManagementService {
     private final VetProfileRepository profileRepository;
     private final ServiceRequestRepository requestRepository;
+    private final VetAccountRepository accountRepository;
+    private final ServiceReviewService reviewService;
 
     @Inject
     public VetAccountManagementService(
             VetProfileRepository profileRepository,
-            ServiceRequestRepository requestRepository) {
+            ServiceRequestRepository requestRepository,
+            VetAccountRepository accountRepository,
+            ServiceReviewService reviewService) {
         this.profileRepository = profileRepository;
         this.requestRepository = requestRepository;
+        this.accountRepository = accountRepository;
+        this.reviewService = reviewService;
     }
 
     public List<VetProfileResponse> findPublicProfiles(Double lat, Double lng, Double radiusKm) {
@@ -38,7 +49,8 @@ public class VetAccountManagementService {
                     if (lat != null && lng != null) {
                         dist = haversineKm(lat, lng, profile.latitude(), profile.longitude());
                     }
-                    return VetProfileResponse.fromDomain(profile, dist);
+                    ReputationSummary rep = reviewService.computeReputation(profile.accountId(), AccountRole.VETERINARIAN);
+                    return VetProfileResponse.fromDomain(profile, dist, rep.averageRating(), rep.reviewCount());
                 })
                 .filter(item -> radiusKm == null || item.distanceKm() == null || item.distanceKm() <= radiusKm)
                 .toList();
@@ -49,13 +61,17 @@ public class VetAccountManagementService {
             Double dist = (lat != null && lng != null)
                     ? haversineKm(lat, lng, profile.latitude(), profile.longitude())
                     : null;
-            return VetProfileResponse.fromDomain(profile, dist);
+            ReputationSummary rep = reviewService.computeReputation(profile.accountId(), AccountRole.VETERINARIAN);
+            return VetProfileResponse.fromDomain(profile, dist, rep.averageRating(), rep.reviewCount());
         });
     }
 
     public Optional<VetProfileResponse> findMyProfile(Long accountId) {
         return profileRepository.findByAccountId(accountId)
-                .map(profile -> VetProfileResponse.fromDomain(profile, null));
+                .map(profile -> {
+                    ReputationSummary rep = reviewService.computeReputation(profile.accountId(), AccountRole.VETERINARIAN);
+                    return VetProfileResponse.fromDomain(profile, null, rep.averageRating(), rep.reviewCount());
+                });
     }
 
     @Transactional
@@ -69,6 +85,8 @@ public class VetAccountManagementService {
                 ? List.of()
                 : request.especialidades().stream().map(String::trim).filter(s -> !s.isBlank()).distinct().toList();
 
+        String validatedPhoto = PhotoUrlValidator.validate(request.photoUrl());
+
         VetProfile toSave = new VetProfile(
                 existingOpt.map(VetProfile::id).orElse(null),
                 accountId,
@@ -77,6 +95,7 @@ public class VetAccountManagementService {
                 request.email().trim(),
                 request.telefone() == null ? "" : request.telefone().trim(),
                 request.cidade().trim(),
+                validatedPhoto,
                 cleanedSpecialties,
                 request.acceptsInsurance(),
                 cleanedInsurances,
@@ -89,6 +108,20 @@ public class VetAccountManagementService {
         );
 
         VetProfile saved = profileRepository.save(toSave);
+        accountRepository.findById(accountId).ifPresent(acc -> accountRepository.save(new VetAccount(
+                acc.id(),
+                acc.email(),
+                acc.fullName(),
+                acc.passwordHash(),
+                acc.provider(),
+                acc.providerSubject(),
+                validatedPhoto,
+                acc.roles(),
+                acc.privacyNoticeAcceptedAt(),
+                acc.marketingConsent(),
+                acc.marketingConsentUpdatedAt(),
+                acc.createdAt()
+        )));
         return VetProfileResponse.fromDomain(saved, null);
     }
 
@@ -131,8 +164,10 @@ public class VetAccountManagementService {
     public ServiceRequestResponse updateServiceRequestStatus(Long accountId, long requestId, String status) {
         VetProfile profile = profileRepository.findByAccountId(accountId)
                 .orElseThrow(() -> new NotFoundException("Perfil veterinário não encontrado"));
-        String normalized = status == null ? "" : status.trim().toUpperCase();
-        if (!List.of("PENDENTE", "ACEITO", "CONCLUIDO", "RECUSADO").contains(normalized)) {
+        ServiceRequestStatus target;
+        try {
+            target = ServiceRequestStatus.fromStringOrLegacy(status);
+        } catch (IllegalArgumentException ex) {
             throw new BadRequestException("Status inválido");
         }
         ServiceRequestItem existing = requestRepository.findByIdAndVetProfileId(requestId, profile.id())
@@ -140,14 +175,39 @@ public class VetAccountManagementService {
         ServiceRequestItem updated = new ServiceRequestItem(
                 existing.id(),
                 existing.vetProfileId(),
+                existing.vetAccountId() != null ? existing.vetAccountId() : profile.accountId(),
+                existing.tutorAccountId(),
+                existing.petId(),
                 existing.tutorName(),
                 existing.petName(),
                 existing.petSpecies(),
+                existing.specialty(),
                 existing.serviceType(),
+                existing.modality(),
+                existing.urgency(),
                 existing.insuranceName(),
+                existing.reason(),
                 existing.notes(),
-                normalized,
-                existing.requestedAt()
+                existing.serviceRegion(),
+                existing.serviceAddress(),
+                existing.serviceAccessNotes(),
+                existing.serviceLatitude(),
+                existing.serviceLongitude(),
+                existing.searchLatitude(),
+                existing.searchLongitude(),
+                existing.scheduledAt(),
+                existing.durationMinutes(),
+                existing.confirmedAt(),
+                existing.startedAt(),
+                existing.completedAt(),
+                existing.cancelledAt(),
+                existing.expiresAt(),
+                existing.rejectionReason(),
+                existing.cancellationReason(),
+                existing.estimatedValue(),
+                target,
+                existing.requestedAt(),
+                existing.version()
         );
         return ServiceRequestResponse.fromDomain(requestRepository.save(updated));
     }

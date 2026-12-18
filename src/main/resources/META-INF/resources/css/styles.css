@@ -108,6 +108,7 @@
 :root[data-font-size="large"] { --font-scale: 1.14; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
     margin: 0;
@@ -1889,4 +1890,2155 @@ body.drawer-open, body.left-drawer-open { overflow: hidden; }
 
 .profile-type-btn.is-active:hover {
     background: var(--green-dark);
+}
+
+/* ==========================================================================
+   Área do Tutor (User Home), Cadastro de Tutor e Gerenciamento de Pets
+   Reutiliza exclusivamente tokens e convenções visuais do BuscaVet
+   ========================================================================== */
+.auth-role-picker {
+    display: grid;
+    gap: 8px;
+    margin: 12px 0 4px;
+}
+
+.auth-consent-group {
+    display: grid;
+    gap: 8px;
+    margin: 6px 0 8px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+}
+
+.auth-checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: calc(12px * var(--font-scale));
+    line-height: 1.45;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.auth-checkbox-row.is-optional {
+    color: var(--muted);
+}
+
+.auth-checkbox-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    margin: 2px 0 0;
+    accent-color: var(--green);
+}
+
+.user-home-shell .vet-home-header h1 {
+    margin: 4px 0 6px;
+    font: 800 calc(28px * var(--font-scale))/1.15 "Manrope", sans-serif;
+    letter-spacing: -0.7px;
+    color: var(--text-primary);
+}
+
+.metric-value-text {
+    font-size: calc(15px * var(--font-scale));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.metric-card-action {
+    text-align: left;
+    cursor: pointer;
+    border-color: var(--border-hover);
+    background: var(--surface-soft);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.metric-card-action:hover {
+    background: var(--surface-hover);
+    border-color: var(--green);
+}
+
+.user-pet-context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.user-pet-context-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 260px;
+}
+
+.user-pet-select {
+    min-height: 38px;
+    min-width: 220px;
+    padding: 7px 12px;
+    border: 1px solid var(--border-input);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+}
+
+.user-map-layout {
+    position: relative;
+}
+
+.user-map-layout .map-heading h2 {
+    margin: 0;
+    font: 800 calc(22px * var(--font-scale))/1.2 "Manrope", sans-serif;
+    letter-spacing: -0.5px;
+    color: var(--text-primary);
+}
+
+.user-results-section {
+    margin-top: 24px;
+}
+
+.user-results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+}
+
+.user-result-card {
+    display: grid;
+    gap: 6px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.user-result-card:hover,
+.user-result-card.is-selected {
+    border-color: var(--green);
+    background: var(--surface-soft);
+}
+
+.user-result-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.user-result-top strong {
+    font: 700 calc(14px * var(--font-scale))/1.3 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.user-result-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.pet-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+}
+
+.pet-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow-soft);
+}
+
+.pet-card-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.pet-avatar-monogram {
+    margin-bottom: 0;
+    flex-shrink: 0;
+}
+
+.pet-avatar-photo {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.pet-card-heading {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pet-card-heading h3 {
+    margin: 0;
+    font: 800 calc(16px * var(--font-scale))/1.25 "Manrope", sans-serif;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.pet-card-heading .specialty {
+    justify-self: start;
+}
+
+.pet-meta-grid {
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+}
+
+.pet-card-notes {
+    margin: 0;
+    font-size: calc(12.5px * var(--font-scale));
+    line-height: 1.5;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.pet-card-actions {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.pet-empty-state {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    margin-top: 14px;
+    padding: 28px 24px;
+    border: 1px dashed var(--border-hover);
+    border-radius: 16px;
+    background: var(--surface);
+}
+
+.pet-empty-state h3 {
+    margin: 0;
+    font: 800 calc(18px * var(--font-scale)) "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.pet-extra-details {
+    margin: 8px 0 4px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--background);
+}
+
+.pet-extra-details summary {
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 700;
+    color: var(--green-on-surface);
+    cursor: pointer;
+    list-style: none;
+}
+
+.pet-extra-details summary::-webkit-details-marker {
+    display: none;
+}
+
+.pet-extra-details summary::before {
+    content: "＋ ";
+    font-weight: 800;
+}
+
+.pet-extra-details[open] summary::before {
+    content: "－ ";
+}
+
+.pet-extra-body {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.vet-form textarea,
+.vet-form select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-input);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: calc(13.5px * var(--font-scale));
+}
+
+.vet-form textarea {
+    resize: vertical;
+}
+
+.pet-photo-preview-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--surface);
+}
+
+.pet-photo-preview {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+}
+
+.tutor-profile-layout {
+    max-width: 680px;
+}
+
+.tutor-lgpd-box {
+    display: grid;
+    gap: 8px;
+}
+
+.tutor-welcome-block {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.tutor-header-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--green-on-surface);
+    display: grid;
+    place-items: center;
+    font: 800 calc(18px * var(--font-scale)) "Manrope", sans-serif;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.tutor-header-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.photo-uploader-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--surface-subtle);
+}
+
+.photo-avatar-box {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--green-accent);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.photo-avatar-placeholder {
+    display: inline-grid;
+    place-items: center;
+}
+
+.photo-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.photo-uploader-controls {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.photo-uploader-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.profile-request-form {
+    gap: 8px;
+    margin-top: 8px;
+}
+
+:root[data-theme="dark"] .danger-button {
+    background: rgba(243, 143, 130, 0.12);
+    border-color: rgba(243, 143, 130, 0.45);
+}
+
+@media (max-width: 640px) {
+    .user-pet-context-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .user-pet-select {
+        width: 100%;
+        min-width: 0;
+    }
+    .pet-cards-grid,
+    .user-results-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =========================================================
+   Evolução: Chamados, Agendamentos, Deslocamento, Chat,
+   Avaliações Bilaterais e Notificações
+   ========================================================= */
+
+.notification-bell-btn {
+    position: relative;
+}
+
+.topbar-login-link {
+    background: transparent;
+    border: none;
+    padding: 6px 10px;
+    min-height: 36px;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 8px;
+    transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.topbar-login-link:hover {
+    color: var(--green);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.topbar-login-link:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.notification-bell-btn .filter-count-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    font-size: 0.7rem;
+    padding: 0 4px;
+}
+
+.user-vet-filters-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.care-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.care-subtab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.care-subtab.is-active {
+    background: var(--green);
+    border-color: var(--green);
+    color: #ffffff;
+}
+
+.care-subtab.is-active .filter-count-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.care-drawer {
+    width: min(560px, 100vw);
+}
+
+.wizard-stepper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.wizard-step-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    display: inline-grid;
+    place-items: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.wizard-step-dot.is-current {
+    background: var(--green);
+    border-color: var(--green);
+    color: #ffffff;
+}
+
+.wizard-step-dot.is-done {
+    background: var(--green-dark);
+    border-color: var(--green-dark);
+    color: #ffffff;
+}
+
+.wizard-vet-banner {
+    display: grid;
+    gap: 2px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--surface-subtle);
+}
+
+.wizard-body {
+    display: grid;
+    gap: 12px;
+}
+
+.wizard-body h3 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.wizard-body label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.wizard-body input,
+.wizard-body select,
+.wizard-body textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.wizard-choice-list {
+    display: grid;
+    gap: 8px;
+}
+
+.wizard-choice-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    text-align: left;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+.wizard-choice-card.is-selected {
+    border-color: var(--green);
+    box-shadow: 0 0 0 2px rgba(29, 123, 98, 0.22);
+    background: var(--surface-subtle);
+}
+
+.wizard-choice-card:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.wizard-choice-card > div {
+    display: grid;
+    gap: 2px;
+}
+
+.wizard-pet-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.wizard-address-box {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+}
+
+.wizard-inline-actions,
+.wizard-footer,
+.care-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.wizard-footer {
+    justify-content: space-between;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.wizard-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    gap: 8px;
+}
+
+.wizard-slot-btn {
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wizard-slot-btn.is-selected {
+    background: var(--green);
+    border-color: var(--green);
+    color: #ffffff;
+}
+
+.wizard-slot-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    text-decoration: line-through;
+}
+
+.care-detail-header {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.care-participant-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.care-section-box {
+    display: grid;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.care-section-box h3 {
+    margin: 0;
+    font-size: 0.98rem;
+}
+
+.care-travel-mini-map {
+    width: 100%;
+    height: 190px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+}
+
+.care-chat-list {
+    display: grid;
+    gap: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+}
+
+.care-chat-bubble {
+    display: grid;
+    gap: 4px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    max-width: 88%;
+}
+
+.care-chat-bubble.is-mine {
+    justify-self: end;
+    background: rgba(29, 123, 98, 0.14);
+    border-color: rgba(29, 123, 98, 0.35);
+}
+
+.care-chat-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.care-chat-bubble p {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.care-chat-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.care-chat-form input {
+    flex: 1;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.care-chat-form .submit-button {
+    width: auto;
+    padding: 0 16px;
+}
+
+.star-picker-row {
+    display: flex;
+    gap: 6px;
+}
+
+.star-picker-btn {
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.star-picker-btn.is-active {
+    color: #d97706;
+    border-color: #d97706;
+}
+
+.review-card,
+.care-reputation-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    display: grid;
+    gap: 6px;
+}
+
+.care-reputation-card {
+    margin-top: 16px;
+}
+
+.reputation-big-score {
+    font-size: 1.6rem;
+    color: var(--green);
+}
+
+.review-stars {
+    color: #d97706;
+    font-weight: 700;
+}
+
+.care-timeline-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.care-timeline-item {
+    padding: 8px 12px;
+    border-left: 3px solid var(--green);
+    background: var(--surface-subtle);
+    border-radius: 0 10px 10px 0;
+}
+
+.care-timeline-item p {
+    margin: 2px 0 0;
+}
+
+.notifications-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.notification-item {
+    width: 100%;
+    text-align: left;
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
+.notification-item.is-unread {
+    border-color: var(--green);
+    background: var(--surface-subtle);
+}
+
+.notification-item-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: baseline;
+}
+
+.notification-time {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+.notification-body {
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+}
+
+.request-status.status-completed {
+    background: rgba(29, 123, 98, 0.16);
+    color: var(--green-dark);
+}
+
+.request-status.status-rejected,
+.request-status.status-cancelled,
+.request-status.status-no_show,
+.request-status.status-expired {
+    background: rgba(217, 72, 65, 0.14);
+    color: #b42318;
+}
+
+:root[data-theme="dark"] .request-status.status-completed {
+    color: #7ee3c4;
+}
+
+:root[data-theme="dark"] .request-status.status-rejected,
+:root[data-theme="dark"] .request-status.status-cancelled,
+:root[data-theme="dark"] .request-status.status-no_show,
+:root[data-theme="dark"] .request-status.status-expired {
+    color: #fca5a5;
+}
+
+.rating-dist-list,
+.profile-reviews-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.rating-dist-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 28px;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.86rem;
+}
+
+.rating-dist-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border-subtle);
+    overflow: hidden;
+}
+
+.rating-dist-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--green);
+}
+
+
+/* =========================================================
+   Redesign da Home do Veterinário & Escala 5 Estrelas
+   ========================================================= */
+
+.bv-icon {
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.vet-dashboard-shell {
+    width: min(1260px, 92vw);
+    padding: 24px 0 64px;
+}
+
+.vet-session-identity {
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vet-page-header {
+    display: grid;
+    gap: 18px;
+    margin-bottom: 22px;
+}
+
+.vet-identity-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.vet-compact-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    font-size: 0.95rem;
+}
+
+.vet-identity-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vet-page-title {
+    margin: 0;
+    font: 800 calc(24px * var(--font-scale)) / 1.2 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.vet-page-subtitle {
+    margin: 2px 0 0;
+}
+
+.vet-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.vet-kpi-card {
+    display: grid;
+    gap: 6px;
+    text-align: left;
+    padding: 15px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.vet-kpi-card:hover {
+    border-color: var(--green);
+    box-shadow: 0 4px 14px rgba(23, 46, 42, 0.08);
+    transform: translateY(-1px);
+}
+
+.vet-kpi-card:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.vet-kpi-card.is-priority.has-pending {
+    border-color: var(--green);
+    background: linear-gradient(180deg, rgba(29, 123, 98, 0.06) 0%, var(--surface) 100%);
+}
+
+.vet-kpi-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.vet-kpi-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-grid;
+    place-items: center;
+    background: var(--surface-subtle);
+    color: var(--green-on-surface);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+}
+
+.vet-kpi-card .metric-value {
+    margin-top: 2px;
+    font: 800 calc(22px * var(--font-scale)) / 1.15 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.vet-kpi-card.is-priority.has-pending .metric-value {
+    color: var(--green-on-surface);
+}
+
+.vet-kpi-desc {
+    font-size: calc(12px * var(--font-scale));
+    color: var(--muted);
+}
+
+.vet-nav-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.vet-nav-bar .vet-tab {
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.vet-nav-bar .vet-tab:hover:not(.is-active) {
+    border-color: var(--green);
+    color: var(--text-primary);
+}
+
+.vet-nav-bar .vet-tab.is-active .filter-count-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.vet-panel-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.vet-panel-toolbar h2 {
+    margin: 0;
+    font: 800 calc(19px * var(--font-scale)) / 1.25 "Manrope", sans-serif;
+}
+
+.vet-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vet-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+}
+
+.vet-advanced-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+}
+
+.vet-filter-field {
+    display: grid;
+    gap: 4px;
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 700;
+    color: var(--text-secondary);
+    min-width: 190px;
+}
+
+.vet-filter-actions {
+    margin-left: auto;
+}
+
+.vet-bucket-bar {
+    margin: 0 0 16px;
+}
+
+.vet-state-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.vet-state-dot.is-pending { background: #d97706; }
+.vet-state-dot.is-upcoming { background: #1d7b62; }
+.vet-state-dot.is-active-care { background: #0284c7; }
+.vet-state-dot.is-history { background: #64748b; }
+
+.care-subtab.is-active .vet-state-dot {
+    background: #ffffff;
+}
+
+.vet-requests-grid,
+.vet-conversations-grid {
+    display: grid;
+    gap: 12px;
+}
+
+/* Cartões estruturados de chamado */
+.vet-request-card {
+    display: grid;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vet-request-card:hover {
+    border-color: var(--green);
+    box-shadow: 0 4px 14px rgba(23, 46, 42, 0.06);
+}
+
+.vet-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.vet-card-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.vet-card-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--green-on-surface);
+    display: inline-grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 0.82rem;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.vet-card-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vet-card-id-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vet-card-id-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vet-card-number {
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.vet-card-body-grid {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.85fr) minmax(240px, 1.4fr);
+    gap: 14px;
+    align-items: start;
+}
+
+.vet-card-pet-block {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+}
+
+.vet-card-pet-meta {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.vet-card-details {
+    display: grid;
+    gap: 6px;
+}
+
+.vet-card-meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.vet-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.vet-card-reason {
+    margin: 2px 0 0;
+    font-size: calc(13.5px * var(--font-scale));
+    color: var(--text-primary);
+    line-height: 1.45;
+}
+
+.vet-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.vet-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.vet-card-actions .submit-button,
+.vet-card-actions .text-button,
+.vet-card-actions .danger-button {
+    width: auto;
+    min-height: 36px;
+    padding: 0 14px;
+}
+
+/* Conversas aprimoradas */
+.vet-conversation-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.vet-conversation-card.has-unread {
+    border-color: var(--green);
+    background: linear-gradient(90deg, rgba(29, 123, 98, 0.06) 0%, var(--surface) 45%);
+}
+
+.vet-conversation-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex: 1;
+    min-width: 240px;
+}
+
+.vet-conversation-text {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+}
+
+.vet-conversation-preview {
+    margin: 0;
+    font-size: calc(13px * var(--font-scale));
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vet-conversation-side {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+/* Métricas & Ganhos */
+.vet-manager-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.vet-manager-card {
+    display: grid;
+    gap: 8px;
+    padding: 18px 20px;
+    border-radius: 14px;
+}
+
+.vet-manager-card h3 {
+    margin: 0;
+    font-size: calc(14px * var(--font-scale));
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.vet-manager-value {
+    margin: 0;
+    font: 800 calc(28px * var(--font-scale)) / 1.15 "Manrope", sans-serif;
+    color: var(--green-on-surface);
+}
+
+/* Perfil em grupos organizados */
+.profile-form-section {
+    display: grid;
+    gap: 8px;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.profile-form-section:first-of-type {
+    border-top: 0;
+    margin-top: 4px;
+    padding-top: 0;
+}
+
+.profile-section-title {
+    margin: 0 0 4px;
+    font: 800 calc(15px * var(--font-scale)) / 1.3 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.profile-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+/* Estados vazios, paginação e loading */
+.vet-empty-state {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 36px 20px;
+    border-radius: 14px;
+    border: 1px dashed var(--border);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+}
+
+.vet-pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+/* =========================================================
+   Componente Reutilizável de Avaliação (Escala 1 a 5 estrelas)
+   ========================================================= */
+
+.bv-star-display {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.bv-star-display-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.bv-star-icon {
+    color: var(--border);
+}
+
+.bv-star-icon.is-filled {
+    color: #d97706;
+}
+
+.bv-star-score {
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.bv-star-classification {
+    font-size: calc(12.5px * var(--font-scale));
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.bv-star-rating-input {
+    display: grid;
+    gap: 10px;
+}
+
+.bv-star-radiogroup {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bv-star-picker-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    display: inline-grid;
+    place-items: center;
+    cursor: pointer;
+    transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease, transform 0.14s ease;
+}
+
+.bv-star-picker-btn:hover {
+    border-color: #d97706;
+    transform: translateY(-1px);
+}
+
+.bv-star-picker-btn.is-active {
+    color: #d97706;
+    border-color: rgba(217, 119, 6, 0.55);
+    background: rgba(217, 119, 6, 0.08);
+}
+
+.bv-star-picker-btn:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.bv-star-feedback {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+}
+
+.bv-star-feedback-label {
+    font-size: calc(14px * var(--font-scale));
+    color: var(--text-primary);
+}
+
+.bv-star-feedback-desc {
+    margin: 0;
+    font-size: calc(12.5px * var(--font-scale));
+    color: var(--text-secondary);
+}
+
+.vet-reviews-layout {
+    display: grid;
+    gap: 16px;
+}
+
+.bv-reputation-card {
+    margin-top: 0;
+    display: grid;
+    grid-template-columns: minmax(190px, 0.7fr) minmax(240px, 1.3fr);
+    gap: 20px;
+    align-items: center;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.bv-reputation-overview {
+    display: grid;
+    gap: 4px;
+}
+
+.bv-reputation-score-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bv-dist-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.bv-dist-count {
+    text-align: right;
+}
+
+.vet-review-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: grid;
+    gap: 8px;
+}
+
+.vet-review-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: calc(12.5px * var(--font-scale));
+    color: var(--muted);
+}
+
+/* Tema escuro — contraste WCAG AA */
+:root[data-theme="dark"] .vet-kpi-card.is-priority.has-pending {
+    background: linear-gradient(180deg, rgba(61, 189, 152, 0.14) 0%, var(--surface) 100%);
+}
+
+:root[data-theme="dark"] .vet-conversation-card.has-unread {
+    background: linear-gradient(90deg, rgba(61, 189, 152, 0.14) 0%, var(--surface) 45%);
+}
+
+:root[data-theme="dark"] .bv-star-icon.is-filled,
+:root[data-theme="dark"] .bv-star-picker-btn.is-active {
+    color: #f59e0b;
+}
+
+:root[data-theme="dark"] .bv-star-picker-btn.is-active {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: rgba(245, 158, 11, 0.14);
+}
+
+/* Responsividade (tablet & smartphone) */
+@media (max-width: 1024px) {
+    .vet-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .vet-manager-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .vet-card-body-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .bv-reputation-card {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 680px) {
+    .vet-dashboard-shell {
+        width: 94vw;
+        padding: 16px 0 48px;
+    }
+
+    .vet-session-identity,
+    .vet-topbar-map-link {
+        display: none;
+    }
+
+    .vet-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .vet-kpi-card {
+        padding: 12px;
+    }
+
+    .vet-manager-grid,
+    .profile-two-col {
+        grid-template-columns: 1fr;
+    }
+
+    .vet-filter-bar {
+        width: 100%;
+    }
+
+    .vet-filter-bar .user-pet-select {
+        flex: 1;
+        min-width: 140px;
+    }
+
+    .vet-filter-field {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .vet-nav-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 10px;
+    }
+
+    .vet-nav-bar .vet-tab {
+        flex-shrink: 0;
+    }
+}
+
+
+/* =========================================================
+   Redesign da Home Pública Institucional + Mapa de Clínicas
+   ========================================================= */
+
+html {
+    scroll-behavior: smooth;
+}
+
+:root[data-reduced-motion="true"] {
+    scroll-behavior: auto;
+}
+
+/* Alinhamento unificado das bordas esquerda/direita entre Topbar e todas as seções */
+.public-topbar {
+    padding-inline: max(5vw, calc((100% - 1240px) / 2));
+}
+
+.public-container {
+    width: min(1240px, 90vw);
+    margin: 0 auto;
+}
+
+.public-home-main {
+    display: block;
+}
+
+/* 2. Apresentação principal (Hero) */
+.public-hero {
+    padding: clamp(36px, 5.5vw, 68px) 0 clamp(32px, 4.5vw, 56px);
+    background: linear-gradient(180deg, var(--surface) 0%, var(--background) 100%);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: clamp(28px, 4.5vw, 56px);
+    align-items: center;
+}
+
+.public-hero-inner {
+    max-width: 640px;
+    display: grid;
+    gap: 14px;
+}
+
+/* Ilustrações transparentes livres (zero cards/bordas) */
+.public-illustration-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.public-illustration {
+    width: 100%;
+    max-width: 440px;
+    height: auto;
+    display: block;
+    object-fit: contain;
+    filter: drop-shadow(0 12px 24px rgba(23, 46, 42, 0.08));
+}
+
+.public-illustration-wrap.is-hero .public-illustration {
+    max-width: 460px;
+}
+
+:root[data-theme="dark"] .public-illustration {
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.36));
+}
+
+.public-hero-title {
+    margin: 0;
+    font: 800 clamp(28px, 3.8vw, calc(44px * var(--font-scale))) / 1.15 "Manrope", sans-serif;
+    letter-spacing: -1.1px;
+    color: var(--text-primary);
+}
+
+.public-hero-lead {
+    margin: 0;
+    max-width: 640px;
+    font-size: calc(16px * var(--font-scale));
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.public-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.public-cta-btn {
+    width: auto;
+    min-height: 44px;
+    padding: 0 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+}
+
+.public-cta-secondary {
+    min-height: 44px;
+    padding: 0 18px;
+}
+
+/* Seções verticais livres (sem caixas/cards ao redor do texto) */
+.public-section {
+    padding: clamp(44px, 6vw, 72px) 0;
+}
+
+.public-section-header {
+    display: grid;
+    gap: 8px;
+    max-width: 760px;
+    margin-bottom: 24px;
+}
+
+.public-section-title {
+    margin: 0;
+    font: 800 clamp(22px, 2.8vw, calc(32px * var(--font-scale))) / 1.2 "Manrope", sans-serif;
+    letter-spacing: -0.7px;
+    color: var(--text-primary);
+}
+
+.public-section-desc {
+    margin: 0;
+    font-size: calc(15px * var(--font-scale));
+    line-height: 1.65;
+    color: var(--text-secondary);
+}
+
+/* 3. Seção do Mapa de Clínicas */
+.public-map-section {
+    position: relative;
+    scroll-margin-top: 20px;
+}
+
+.public-map-toolbar {
+    margin-bottom: 14px;
+    align-items: center;
+}
+
+.public-results-caption {
+    font-weight: 600;
+}
+
+.public-map-frame {
+    height: clamp(460px, 68vh, 660px);
+    min-height: 440px;
+}
+
+/* 4 & 5. Áreas para Tutores e Veterinários — layout aberto, sem imagens e sem cards */
+.public-feature-section.is-tutor {
+    background: var(--surface);
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-feature-section.is-vet {
+    background: var(--background);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-editorial-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: clamp(28px, 5vw, 64px);
+    align-items: center;
+}
+
+.public-editorial-split.is-reversed {
+    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+}
+
+.public-split-content {
+    display: grid;
+    gap: 14px;
+}
+
+.public-feature-list {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 14px;
+}
+
+.public-feature-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: calc(15px * var(--font-scale));
+    line-height: 1.55;
+    color: var(--text-primary);
+}
+
+.public-check-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--surface-soft);
+    color: var(--green-on-surface);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.public-section-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+/* 6. Como funciona — colunas livres sem bordas de card */
+.public-how-section {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-how-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(28px, 5vw, 64px);
+}
+
+.public-how-col {
+    display: grid;
+    gap: 18px;
+    align-content: start;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.public-how-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.public-how-card-head h3 {
+    margin: 0;
+    font: 800 calc(17px * var(--font-scale)) / 1.3 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.public-steps-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 14px;
+}
+
+.public-steps-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: calc(14.5px * var(--font-scale));
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.public-step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--surface-soft);
+    border: 1px solid var(--border-chip-active);
+    color: var(--green-on-surface);
+    font: 800 calc(12.5px * var(--font-scale)) "Manrope", sans-serif;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+/* 7. Sobre o BuscaVet — alinhado à esquerda na mesma grade */
+.public-about-section {
+    background: var(--background);
+    border-bottom: 1px solid var(--border-subtle);
+    scroll-margin-top: 20px;
+}
+
+.public-about-inner {
+    max-width: 760px;
+    display: grid;
+    gap: 14px;
+}
+
+.public-about-text {
+    margin: 0;
+    font-size: calc(15.5px * var(--font-scale));
+    line-height: 1.7;
+    color: var(--text-secondary);
+}
+
+/* 8. Contato e Rodapé — faixa aberta sem caixa de card */
+.public-footer {
+    background: var(--surface);
+    padding: clamp(40px, 5.5vw, 64px) 0 32px;
+}
+
+.public-contact-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 0 0 28px;
+    margin-bottom: 32px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-contact-title {
+    margin: 0 0 4px;
+    font: 800 calc(20px * var(--font-scale)) / 1.25 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.public-contact-mail {
+    min-height: 44px;
+    padding: 0 18px;
+    font-weight: 700;
+}
+
+.public-footer-grid {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.25fr) repeat(2, minmax(150px, 0.85fr)) minmax(220px, 1.3fr);
+    gap: 28px;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-footer-brand {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+}
+
+.public-footer-col {
+    display: grid;
+    gap: 9px;
+    align-content: start;
+}
+
+.public-footer-col h3 {
+    margin: 0 0 4px;
+    font: 800 calc(13.5px * var(--font-scale)) "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.public-footer-col a,
+.public-footer-link-btn {
+    background: transparent;
+    border: 0;
+    padding: 2px 0;
+    text-align: left;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: calc(13.5px * var(--font-scale));
+    font-weight: 600;
+    cursor: pointer;
+    width: fit-content;
+}
+
+.public-footer-col a:hover,
+.public-footer-link-btn:hover {
+    color: var(--green-on-surface);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.public-footer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    padding-top: 20px;
+}
+
+.public-footer-bottom p {
+    margin: 0;
+}
+
+/* Responsividade da Home Pública */
+@media (max-width: 960px) {
+    .public-topbar-note {
+        display: none;
+    }
+
+    .public-hero-grid,
+    .public-editorial-split,
+    .public-editorial-split.is-reversed,
+    .public-how-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .public-editorial-split.is-reversed .public-illustration-wrap {
+        order: 2;
+    }
+
+    .public-illustration {
+        max-width: 360px;
+    }
+
+    .public-footer-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .public-topbar {
+        padding-inline: 4vw;
+    }
+
+    .public-container {
+        width: 92vw;
+    }
+
+    .public-map-frame {
+        height: 420px;
+        min-height: 380px;
+    }
+
+    .public-hero-actions,
+    .public-section-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .public-cta-btn,
+    .public-cta-secondary,
+    .public-contact-mail {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .public-footer-grid {
+        grid-template-columns: 1fr;
+    }
 }

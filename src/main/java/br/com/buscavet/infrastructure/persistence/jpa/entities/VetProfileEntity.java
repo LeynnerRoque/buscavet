@@ -36,6 +36,9 @@ public class VetProfileEntity {
     @Column(nullable = false, length = 120)
     public String cidade;
 
+    @Column(name = "photo_url", columnDefinition = "TEXT")
+    public String photoUrl;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "especialidades_json")
     public String especialidadesJson;

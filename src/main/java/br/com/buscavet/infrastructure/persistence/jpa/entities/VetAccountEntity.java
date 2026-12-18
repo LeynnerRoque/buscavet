@@ -31,6 +31,21 @@ public class VetAccountEntity {
     @Column(name = "provider_subject", length = 255)
     public String providerSubject;
 
+    @Column(name = "photo_url", columnDefinition = "TEXT")
+    public String photoUrl;
+
+    @Column(name = "roles", length = 120)
+    public String roles;
+
+    @Column(name = "privacy_notice_accepted_at")
+    public Instant privacyNoticeAcceptedAt;
+
+    @Column(name = "marketing_consent")
+    public Boolean marketingConsent;
+
+    @Column(name = "marketing_consent_updated_at")
+    public Instant marketingConsentUpdatedAt;
+
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 }

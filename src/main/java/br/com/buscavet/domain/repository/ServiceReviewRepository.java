@@ -1,0 +1,13 @@
+package br.com.buscavet.domain.repository;
+
+import br.com.buscavet.domain.model.ServiceReview;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface ServiceReviewRepository {
+    List<ServiceReview> findReviewsByRequestId(Long requestId);
+    Optional<ServiceReview> findByRequestIdAndReviewerAccountId(Long requestId, Long reviewerAccountId);
+    List<ServiceReview> findByTargetAccountIdAndTargetRole(Long targetAccountId, String targetRole);
+    ServiceReview save(ServiceReview review);
+}
