@@ -1,0 +1,404 @@
+package br.com.buscavet.infrastructure.persistence.jpa.repository;
+
+import br.com.buscavet.domain.model.NotificationType;
+import br.com.buscavet.domain.model.ServiceChatMessage;
+import br.com.buscavet.domain.model.ServiceRequestEvent;
+import br.com.buscavet.domain.model.ServiceRequestStatus;
+import br.com.buscavet.domain.model.ServiceReview;
+import br.com.buscavet.domain.model.ServiceTravelSession;
+import br.com.buscavet.domain.model.TravelStatus;
+import br.com.buscavet.domain.model.UserNotification;
+import br.com.buscavet.domain.repository.ServiceChatRepository;
+import br.com.buscavet.domain.repository.ServiceRequestEventRepository;
+import br.com.buscavet.domain.repository.ServiceReviewRepository;
+import br.com.buscavet.domain.repository.ServiceTravelRepository;
+import br.com.buscavet.domain.repository.UserNotificationRepository;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceChatMessageEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceRequestEventEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceReviewEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceTravelSessionEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.UserNotificationEntity;
+import io.quarkus.hibernate.orm.panache.PanacheRepository;
+import io.quarkus.panache.common.Page;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@ApplicationScoped
+public class JpaCareLifecycleRepositories implements
+        ServiceRequestEventRepository,
+        ServiceTravelRepository,
+        ServiceChatRepository,
+        ServiceReviewRepository,
+        UserNotificationRepository {
+
+    private final EventPanacheRepo eventRepo;
+    private final TravelPanacheRepo travelRepo;
+    private final ChatPanacheRepo chatRepo;
+    private final ReviewPanacheRepo reviewRepo;
+    private final NotificationPanacheRepo notificationRepo;
+    private final ObjectMapper objectMapper;
+
+    @Inject
+    public JpaCareLifecycleRepositories(
+            EventPanacheRepo eventRepo,
+            TravelPanacheRepo travelRepo,
+            ChatPanacheRepo chatRepo,
+            ReviewPanacheRepo reviewRepo,
+            NotificationPanacheRepo notificationRepo,
+            ObjectMapper objectMapper) {
+        this.eventRepo = eventRepo;
+        this.travelRepo = travelRepo;
+        this.chatRepo = chatRepo;
+        this.reviewRepo = reviewRepo;
+        this.notificationRepo = notificationRepo;
+        this.objectMapper = objectMapper;
+    }
+
+    // ---- Events ----
+    @Override
+    public List<ServiceRequestEvent> findEventsByRequestId(Long requestId) {
+        return eventRepo.list("requestId = ?1 order by createdAt asc, id asc", requestId)
+                .stream()
+                .map(this::toEvent)
+                .toList();
+    }
+
+    @Override
+    public ServiceRequestEvent save(ServiceRequestEvent event) {
+        ServiceRequestEventEntity e = new ServiceRequestEventEntity();
+        e.requestId = event.requestId();
+        e.previousStatus = event.previousStatus() == null ? null : event.previousStatus().name();
+        e.newStatus = event.newStatus().name();
+        e.actorAccountId = event.actorAccountId();
+        e.actorRole = event.actorRole();
+        e.actorName = event.actorName();
+        e.note = event.note();
+        e.createdAt = event.createdAt();
+        eventRepo.persist(e);
+        eventRepo.flush();
+        return toEvent(e);
+    }
+
+    private ServiceRequestEvent toEvent(ServiceRequestEventEntity e) {
+        return new ServiceRequestEvent(
+                e.id,
+                e.requestId,
+                e.previousStatus == null ? null : ServiceRequestStatus.fromStringOrLegacy(e.previousStatus),
+                ServiceRequestStatus.fromStringOrLegacy(e.newStatus),
+                e.actorAccountId,
+                e.actorRole,
+                e.actorName,
+                e.note,
+                e.createdAt
+        );
+    }
+
+    // ---- Travel ----
+    @Override
+    public Optional<ServiceTravelSession> findTravelByRequestId(Long requestId) {
+        return travelRepo.find("requestId", requestId).firstResultOptional().map(this::toTravel);
+    }
+
+    @Override
+    public ServiceTravelSession save(ServiceTravelSession session) {
+        ServiceTravelSessionEntity e = session.id() != null
+                ? Optional.ofNullable(travelRepo.findById(session.id())).orElseGet(ServiceTravelSessionEntity::new)
+                : travelRepo.find("requestId", session.requestId()).firstResultOptional().orElseGet(ServiceTravelSessionEntity::new);
+        e.requestId = session.requestId();
+        e.vetProfileId = session.vetProfileId();
+        e.vetAccountId = session.vetAccountId();
+        e.status = session.status().name();
+        e.sharingActive = session.sharingActive();
+        e.originLat = session.originLat();
+        e.originLng = session.originLng();
+        e.destinationLat = session.destinationLat();
+        e.destinationLng = session.destinationLng();
+        e.currentLat = session.currentLat();
+        e.currentLng = session.currentLng();
+        e.estimatedDistanceKm = session.estimatedDistanceKm();
+        e.estimatedDurationMinutes = session.estimatedDurationMinutes();
+        e.etaAt = session.etaAt();
+        e.estimationMethod = session.estimationMethod();
+        e.approximate = session.approximate();
+        e.startedAt = session.startedAt();
+        e.arrivedAt = session.arrivedAt();
+        e.lastUpdatedAt = session.lastUpdatedAt();
+        e.endedAt = session.endedAt();
+        travelRepo.persist(e);
+        travelRepo.flush();
+        return toTravel(e);
+    }
+
+    private ServiceTravelSession toTravel(ServiceTravelSessionEntity e) {
+        return new ServiceTravelSession(
+                e.id,
+                e.requestId,
+                e.vetProfileId,
+                e.vetAccountId,
+                TravelStatus.valueOf(e.status),
+                e.sharingActive,
+                e.originLat,
+                e.originLng,
+                e.destinationLat,
+                e.destinationLng,
+                e.currentLat,
+                e.currentLng,
+                e.estimatedDistanceKm,
+                e.estimatedDurationMinutes,
+                e.etaAt,
+                e.estimationMethod,
+                e.approximate,
+                e.startedAt,
+                e.arrivedAt,
+                e.lastUpdatedAt,
+                e.endedAt
+        );
+    }
+
+    // ---- Chat ----
+    @Override
+    public List<ServiceChatMessage> findByRequestId(Long requestId, Long afterId, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        List<ServiceChatMessageEntity> list = afterId != null && afterId > 0
+                ? chatRepo.find("requestId = ?1 and id > ?2 order by id asc", requestId, afterId).page(Page.of(0, safeLimit)).list()
+                : chatRepo.find("requestId = ?1 order by id asc", requestId).page(Page.of(0, safeLimit)).list();
+        return list.stream().map(this::toMessage).toList();
+    }
+
+    @Override
+    public Optional<ServiceChatMessage> findLatestMessage(Long requestId) {
+        return chatRepo.find("requestId = ?1 order by id desc", requestId)
+                .firstResultOptional()
+                .map(this::toMessage);
+    }
+
+    @Override
+    public long countUnreadForRecipient(Long requestId, Long recipientAccountId) {
+        return chatRepo.count("requestId = ?1 and senderAccountId <> ?2 and readByRecipient = false", requestId, recipientAccountId);
+    }
+
+    @Override
+    public int markReadForRecipient(Long requestId, Long recipientAccountId, Instant readAt) {
+        return chatRepo.update(
+                "readByRecipient = true, readAt = ?1 where requestId = ?2 and senderAccountId <> ?3 and readByRecipient = false",
+                readAt,
+                requestId,
+                recipientAccountId
+        );
+    }
+
+    @Override
+    public ServiceChatMessage save(ServiceChatMessage message) {
+        ServiceChatMessageEntity e = new ServiceChatMessageEntity();
+        e.requestId = message.requestId();
+        e.senderAccountId = message.senderAccountId();
+        e.senderRole = message.senderRole();
+        e.senderName = message.senderName();
+        e.content = message.content();
+        e.readByRecipient = message.readByRecipient();
+        e.readAt = message.readAt();
+        e.createdAt = message.createdAt();
+        chatRepo.persist(e);
+        chatRepo.flush();
+        return toMessage(e);
+    }
+
+    private ServiceChatMessage toMessage(ServiceChatMessageEntity e) {
+        return new ServiceChatMessage(
+                e.id,
+                e.requestId,
+                e.senderAccountId,
+                e.senderRole,
+                e.senderName,
+                e.content,
+                e.readByRecipient,
+                e.readAt,
+                e.createdAt
+        );
+    }
+
+    // ---- Reviews ----
+    @Override
+    public List<ServiceReview> findReviewsByRequestId(Long requestId) {
+        return reviewRepo.list("requestId = ?1 order by createdAt asc", requestId)
+                .stream()
+                .map(this::toReview)
+                .toList();
+    }
+
+    @Override
+    public Optional<ServiceReview> findByRequestIdAndReviewerAccountId(Long requestId, Long reviewerAccountId) {
+        return reviewRepo.find("requestId = ?1 and reviewerAccountId = ?2", requestId, reviewerAccountId)
+                .firstResultOptional()
+                .map(this::toReview);
+    }
+
+    @Override
+    public List<ServiceReview> findByTargetAccountIdAndTargetRole(Long targetAccountId, String targetRole) {
+        return reviewRepo.list("targetAccountId = ?1 and targetRole = ?2 order by createdAt desc", targetAccountId, targetRole)
+                .stream()
+                .map(this::toReview)
+                .toList();
+    }
+
+    @Override
+    public ServiceReview save(ServiceReview review) {
+        ServiceReviewEntity e = review.id() != null
+                ? Optional.ofNullable(reviewRepo.findById(review.id())).orElseGet(ServiceReviewEntity::new)
+                : new ServiceReviewEntity();
+        e.requestId = review.requestId();
+        e.reviewerAccountId = review.reviewerAccountId();
+        e.reviewerRole = review.reviewerRole();
+        e.reviewerName = review.reviewerName();
+        e.targetAccountId = review.targetAccountId();
+        e.targetRole = review.targetRole();
+        e.overallRating = review.overallRating();
+        e.criteriaJson = writeCriteria(review.criteriaRatings());
+        e.comment = review.comment();
+        e.moderationStatus = review.moderationStatus();
+        e.createdAt = review.createdAt();
+        e.updatedAt = review.updatedAt();
+        reviewRepo.persist(e);
+        reviewRepo.flush();
+        return toReview(e);
+    }
+
+    private ServiceReview toReview(ServiceReviewEntity e) {
+        return new ServiceReview(
+                e.id,
+                e.requestId,
+                e.reviewerAccountId,
+                e.reviewerRole,
+                e.reviewerName,
+                e.targetAccountId,
+                e.targetRole,
+                e.overallRating,
+                readCriteria(e.criteriaJson),
+                e.comment,
+                e.moderationStatus,
+                e.createdAt,
+                e.updatedAt
+        );
+    }
+
+    // ---- Notifications ----
+    @Override
+    public List<UserNotification> findByRecipient(Long recipientAccountId, boolean unreadOnly, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 50));
+        String query = unreadOnly
+                ? "recipientAccountId = ?1 and read = false order by createdAt desc, id desc"
+                : "recipientAccountId = ?1 order by createdAt desc, id desc";
+        return notificationRepo.find(query, recipientAccountId)
+                .page(Page.of(safePage, safeSize))
+                .list()
+                .stream()
+                .map(this::toNotification)
+                .toList();
+    }
+
+    @Override
+    public long countUnreadByRecipient(Long recipientAccountId) {
+        return notificationRepo.count("recipientAccountId = ?1 and read = false", recipientAccountId);
+    }
+
+    @Override
+    public Optional<UserNotification> findByIdAndRecipient(Long id, Long recipientAccountId) {
+        return notificationRepo.find("id = ?1 and recipientAccountId = ?2", id, recipientAccountId)
+                .firstResultOptional()
+                .map(this::toNotification);
+    }
+
+    @Override
+    public boolean existsRecentUnread(Long recipientAccountId, NotificationType type, Long referenceRequestId, Instant since) {
+        if (referenceRequestId == null) {
+            return notificationRepo.count(
+                    "recipientAccountId = ?1 and type = ?2 and read = false and createdAt >= ?3",
+                    recipientAccountId, type.name(), since) > 0;
+        }
+        return notificationRepo.count(
+                "recipientAccountId = ?1 and type = ?2 and referenceRequestId = ?3 and read = false and createdAt >= ?4",
+                recipientAccountId, type.name(), referenceRequestId, since) > 0;
+    }
+
+    @Override
+    public int markAllReadByRecipient(Long recipientAccountId, Instant readAt) {
+        return notificationRepo.update(
+                "read = true, readAt = ?1 where recipientAccountId = ?2 and read = false",
+                readAt,
+                recipientAccountId
+        );
+    }
+
+    @Override
+    public UserNotification save(UserNotification notification) {
+        UserNotificationEntity e = notification.id() != null
+                ? Optional.ofNullable(notificationRepo.findById(notification.id())).orElseGet(UserNotificationEntity::new)
+                : new UserNotificationEntity();
+        e.recipientAccountId = notification.recipientAccountId();
+        e.type = notification.type().name();
+        e.referenceRequestId = notification.referenceRequestId();
+        e.title = notification.title();
+        e.message = notification.message();
+        e.read = notification.read();
+        e.readAt = notification.readAt();
+        e.createdAt = notification.createdAt();
+        notificationRepo.persist(e);
+        notificationRepo.flush();
+        return toNotification(e);
+    }
+
+    private UserNotification toNotification(UserNotificationEntity e) {
+        return new UserNotification(
+                e.id,
+                e.recipientAccountId,
+                NotificationType.valueOf(e.type),
+                e.referenceRequestId,
+                e.title,
+                e.message,
+                e.read,
+                e.readAt,
+                e.createdAt
+        );
+    }
+
+    private String writeCriteria(Map<String, Integer> criteria) {
+        if (criteria == null || criteria.isEmpty()) return "{}";
+        try {
+            return objectMapper.writeValueAsString(criteria);
+        } catch (Exception ex) {
+            return "{}";
+        }
+    }
+
+    private Map<String, Integer> readCriteria(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Integer>>() {});
+        } catch (Exception ex) {
+            return Map.of();
+        }
+    }
+
+    @ApplicationScoped
+    public static class EventPanacheRepo implements PanacheRepository<ServiceRequestEventEntity> {}
+
+    @ApplicationScoped
+    public static class TravelPanacheRepo implements PanacheRepository<ServiceTravelSessionEntity> {}
+
+    @ApplicationScoped
+    public static class ChatPanacheRepo implements PanacheRepository<ServiceChatMessageEntity> {}
+
+    @ApplicationScoped
+    public static class ReviewPanacheRepo implements PanacheRepository<ServiceReviewEntity> {}
+
+    @ApplicationScoped
+    public static class NotificationPanacheRepo implements PanacheRepository<UserNotificationEntity> {}
+}

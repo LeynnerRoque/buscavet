@@ -1,15 +1,23 @@
 package br.com.buscavet.interfaces.rest;
 
+import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestDetailResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.ReputationResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.CreateServiceRequestPayload;
 import br.com.buscavet.application.dto.VetProfileDtos.ServiceRequestResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileUpsertRequest;
+import br.com.buscavet.application.service.AuthService;
+import br.com.buscavet.application.service.ServiceRequestLifecycleService;
+import br.com.buscavet.application.service.ServiceReviewService;
 import br.com.buscavet.application.service.SessionTokenService;
 import br.com.buscavet.application.service.VetAccountManagementService;
+import br.com.buscavet.domain.model.AccountRole;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotAuthorizedException;
@@ -32,11 +40,22 @@ import java.util.Map;
 public class VetAccountResource {
     private final VetAccountManagementService service;
     private final SessionTokenService tokenService;
+    private final AuthService authService;
+    private final ServiceRequestLifecycleService lifecycleService;
+    private final ServiceReviewService reviewService;
 
     @Inject
-    public VetAccountResource(VetAccountManagementService service, SessionTokenService tokenService) {
+    public VetAccountResource(
+            VetAccountManagementService service,
+            SessionTokenService tokenService,
+            AuthService authService,
+            ServiceRequestLifecycleService lifecycleService,
+            ServiceReviewService reviewService) {
         this.service = service;
         this.tokenService = tokenService;
+        this.authService = authService;
+        this.lifecycleService = lifecycleService;
+        this.reviewService = reviewService;
     }
 
     @GET
@@ -44,8 +63,14 @@ public class VetAccountResource {
     public List<VetProfileResponse> publicProfiles(
             @QueryParam("lat") Double lat,
             @QueryParam("lng") Double lng,
-            @QueryParam("radiusKm") Double radiusKm) {
-        return service.findPublicProfiles(lat, lng, radiusKm);
+            @QueryParam("radiusKm") Double radiusKm,
+            @QueryParam("specialty") String specialty,
+            @QueryParam("homeService") Boolean homeService) {
+        return service.findPublicProfiles(lat, lng, radiusKm).stream()
+                .filter(p -> specialty == null || specialty.isBlank()
+                        || (p.especialidades() != null && p.especialidades().stream().anyMatch(s -> s.equalsIgnoreCase(specialty.trim()))))
+                .filter(p -> homeService == null || p.homeService() == homeService)
+                .toList();
     }
 
     @GET
@@ -56,6 +81,12 @@ public class VetAccountResource {
             @QueryParam("lng") Double lng) {
         return service.findPublicProfileById(id, lat, lng)
                 .orElseThrow(() -> new NotFoundException("Perfil veterinário não encontrado"));
+    }
+
+    @GET
+    @Path("/public/profiles/{id}/reviews")
+    public ReputationResponse publicProfileReviews(@PathParam("id") long id) {
+        return reviewService.getPublicVetProfileReviews(id);
     }
 
     @POST
@@ -124,6 +155,41 @@ public class VetAccountResource {
         return service.updateServiceRequestStatus(accountId, requestId, body.get("status"));
     }
 
+    @GET
+    @Path("/me/requests")
+    public PagedCareRequestsResponse listMyCareRequests(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @QueryParam("bucket") @DefaultValue("all") String bucket,
+            @QueryParam("modality") String modality,
+            @QueryParam("period") @DefaultValue("all") String period,
+            @QueryParam("specialty") String specialty,
+            @QueryParam("status") String status,
+            @QueryParam("page") @DefaultValue("0") int page,
+            @QueryParam("size") @DefaultValue("20") int size) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        return lifecycleService.listVetRequests(accountId, bucket, modality, period, specialty, status, page, size);
+    }
+
+    @GET
+    @Path("/me/requests/{requestId}")
+    public CareRequestDetailResponse getMyCareRequestDetail(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("requestId") long requestId) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        return lifecycleService.getRequestDetail(accountId, requestId);
+    }
+
+    @GET
+    @Path("/me/reviews")
+    public ReputationResponse getMyReviews(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        return reviewService.getReputationForTarget(accountId, AccountRole.VETERINARIAN);
+    }
+
     private Long requireAccount(String authorization, String cookieToken) {
         String raw = null;
         if (authorization != null && authorization.toLowerCase().startsWith("bearer ")) {
@@ -135,6 +201,7 @@ public class VetAccountResource {
         if (accountId == null) {
             throw new NotAuthorizedException("Autenticação necessária");
         }
+        authService.requireRole(accountId, AccountRole.VETERINARIAN);
         return accountId;
     }
 }

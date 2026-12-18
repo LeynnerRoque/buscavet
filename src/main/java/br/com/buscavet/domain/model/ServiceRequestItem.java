@@ -2,15 +2,97 @@ package br.com.buscavet.domain.model;
 
 import java.time.Instant;
 
+/**
+ * Unified aggregate representing a veterinary care lifecycle while explicitly distinguishing:
+ * 1) Chamado (request metadata, pet, specialty, reason, decision)
+ * 2) Agendamento (modality, urgency, scheduled/confirmed slot, masked vs full address)
+ * 3) Atendimento (execution timestamps, estimated value, optimistic lock version)
+ */
 public record ServiceRequestItem(
         Long id,
         Long vetProfileId,
+        Long vetAccountId,
+        Long tutorAccountId,
+        Long petId,
         String tutorName,
         String petName,
         String petSpecies,
+        String specialty,
         String serviceType,
+        ServiceModality modality,
+        ServiceUrgency urgency,
         String insuranceName,
+        String reason,
         String notes,
-        String status,
-        Instant requestedAt
-) {}
+        String serviceRegion,
+        String serviceAddress,
+        String serviceAccessNotes,
+        Double serviceLatitude,
+        Double serviceLongitude,
+        Double searchLatitude,
+        Double searchLongitude,
+        Instant scheduledAt,
+        Integer durationMinutes,
+        Instant confirmedAt,
+        Instant startedAt,
+        Instant completedAt,
+        Instant cancelledAt,
+        Instant expiresAt,
+        String rejectionReason,
+        String cancellationReason,
+        Double estimatedValue,
+        ServiceRequestStatus status,
+        Instant requestedAt,
+        long version
+) {
+    public ServiceRequestItem(
+            Long id,
+            Long vetProfileId,
+            String tutorName,
+            String petName,
+            String petSpecies,
+            String serviceType,
+            String insuranceName,
+            String notes,
+            String status,
+            Instant requestedAt
+    ) {
+        this(
+                id,
+                vetProfileId,
+                null,
+                null,
+                null,
+                tutorName,
+                petName,
+                petSpecies,
+                serviceType,
+                serviceType,
+                ServiceModality.CLINIC,
+                ServiceUrgency.IMMEDIATE,
+                insuranceName,
+                serviceType,
+                notes,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                45,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                180.0,
+                ServiceRequestStatus.fromStringOrLegacy(status),
+                requestedAt,
+                0L
+        );
+    }
+}
