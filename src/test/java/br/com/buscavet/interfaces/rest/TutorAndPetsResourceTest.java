@@ -352,6 +352,51 @@ class TutorAndPetsResourceTest {
                 .then()
                 .statusCode(400)
                 .body("message", containsString("outro método de acesso"));
+
+        // Conta GOOGLE legada (subject salvo como e-mail) migra de forma segura para o sub real
+        String legacyGoogleEmail = uniqueEmail("legacy-google");
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "provider", "GOOGLE",
+                        "email", legacyGoogleEmail,
+                        "fullName", "Vet Google Legado",
+                        "subject", legacyGoogleEmail,
+                        "role", "VETERINARIAN"
+                ))
+                .when()
+                .post("/api/auth/oidc/exchange")
+                .then()
+                .statusCode(200);
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "provider", "GOOGLE",
+                        "email", legacyGoogleEmail,
+                        "fullName", "Vet Google Legado",
+                        "subject", "109876543210987654321",
+                        "role", "VETERINARIAN"
+                ))
+                .when()
+                .post("/api/auth/oidc/exchange")
+                .then()
+                .statusCode(200);
+
+        // Após migrado para sub real, outro sub continua bloqueado (400)
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "provider", "GOOGLE",
+                        "email", legacyGoogleEmail,
+                        "fullName", "Outro Sub",
+                        "subject", "999999999999999999999",
+                        "role", "VETERINARIAN"
+                ))
+                .when()
+                .post("/api/auth/oidc/exchange")
+                .then()
+                .statusCode(400);
     }
 
     @Test
