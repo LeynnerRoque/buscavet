@@ -1,6 +1,6 @@
 const SUPPORTED_LOCALES = Object.freeze(["pt-BR", "en", "es"]);
 const FALLBACK_LOCALE = "pt-BR";
-const LOCALE_VERSION = "20261218-home4";
+const LOCALE_VERSION = "20261218-home5";
 
 export class I18nService {
     constructor(basePath = "/js/i18n/locales") {
