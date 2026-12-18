@@ -1,6 +1,6 @@
 import { MapView } from "./map/MapView.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js";
+import { I18nService } from "./i18n/I18nService.js?v=20261218-home4";
 import { CareApiService } from "./services/CareApiService.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";

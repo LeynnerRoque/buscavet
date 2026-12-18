@@ -1,7 +1,7 @@
 import { EstablishmentApiService } from "./services/EstablishmentApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js";
+import { I18nService } from "./i18n/I18nService.js?v=20261218-home4";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
