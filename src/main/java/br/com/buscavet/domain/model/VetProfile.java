@@ -11,6 +11,7 @@ public record VetProfile(
         String email,
         String telefone,
         String cidade,
+        String photoUrl,
         List<String> especialidades,
         boolean acceptsInsurance,
         List<String> insurances,
