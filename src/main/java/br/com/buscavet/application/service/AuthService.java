@@ -217,8 +217,43 @@ public class AuthService {
         } else {
             Optional<VetAccount> existingByEmail = accountRepository.findByEmail(normalizedEmail);
             if (existingByEmail.isPresent()) {
-                log.warn("AUTH_OIDC_CONFLICT provider={} reason=email_already_registered_with_different_identity", provider);
-                throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
+                VetAccount existing = existingByEmail.get();
+                boolean isLegacySameProvider = provider.equalsIgnoreCase(existing.provider())
+                        && existing.passwordHash() == null
+                        && (isBlank(existing.providerSubject()) || existing.providerSubject().equalsIgnoreCase(normalizedEmail));
+                if (!isLegacySameProvider) {
+                    log.warn("AUTH_OIDC_CONFLICT provider={} existingProvider={} reason=email_already_registered_with_different_identity",
+                            provider, existing.provider());
+                    throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
+                }
+                if (!existing.hasRole(requestedRole)) {
+                    log.warn("AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
+                            existing.id(), provider, requestedRole.name(), existing.roles());
+                    String message = requestedRole == AccountRole.VETERINARIAN
+                            ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
+                            : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
+                    throw new ForbiddenException(message);
+                }
+                String resolvedPhoto = isBlank(existing.photoUrl()) ? importedPicture : existing.photoUrl();
+                account = accountRepository.save(new VetAccount(
+                        existing.id(),
+                        existing.email(),
+                        existing.fullName(),
+                        existing.passwordHash(),
+                        existing.provider(),
+                        subject,
+                        resolvedPhoto,
+                        existing.roles(),
+                        existing.privacyNoticeAcceptedAt(),
+                        existing.marketingConsent(),
+                        existing.marketingConsentUpdatedAt(),
+                        existing.createdAt()
+                ));
+                if (isBlank(existing.photoUrl()) && importedPicture != null) {
+                    syncImportedPhotoToProfiles(account, importedPicture);
+                }
+                log.info("AUTH_OIDC_LEGACY_SUBJECT_MIGRATED accountId={} provider={}", account.id(), provider);
+                return buildAuthResponse(account);
             }
             Instant now = Instant.now();
             account = accountRepository.save(new VetAccount(
