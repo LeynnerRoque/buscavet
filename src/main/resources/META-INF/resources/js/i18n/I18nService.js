@@ -1,5 +1,6 @@
 const SUPPORTED_LOCALES = Object.freeze(["pt-BR", "en", "es"]);
 const FALLBACK_LOCALE = "pt-BR";
+const LOCALE_VERSION = "20261218-home4";
 
 export class I18nService {
     constructor(basePath = "/js/i18n/locales") {
@@ -21,7 +22,8 @@ export class I18nService {
             return this.dictionaries.get(normalized);
         }
         try {
-            const response = await fetch(`${this.basePath}/${normalized}.json`, {
+            const response = await fetch(`${this.basePath}/${normalized}.json?v=${LOCALE_VERSION}`, {
+                cache: "no-cache",
                 headers: { Accept: "application/json" }
             });
             if (!response.ok) {
@@ -74,6 +76,12 @@ export class I18nService {
         );
     }
 
+    has(key) {
+        const currentDict = this.dictionaries.get(this.locale) ?? {};
+        const fallbackDict = this.dictionaries.get(FALLBACK_LOCALE) ?? {};
+        return currentDict[key] !== undefined || fallbackDict[key] !== undefined;
+    }
+
     applyToDom(root = document) {
         const title = this.t("app.pageTitle");
         if (title && title !== "app.pageTitle") {
@@ -82,27 +90,27 @@ export class I18nService {
 
         root.querySelectorAll("[data-i18n]").forEach((el) => {
             const key = el.getAttribute("data-i18n");
-            if (key) el.textContent = this.t(key);
+            if (key && this.has(key)) el.textContent = this.t(key);
         });
 
         root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
             const key = el.getAttribute("data-i18n-placeholder");
-            if (key) el.setAttribute("placeholder", this.t(key));
+            if (key && this.has(key)) el.setAttribute("placeholder", this.t(key));
         });
 
         root.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
             const key = el.getAttribute("data-i18n-aria-label");
-            if (key) el.setAttribute("aria-label", this.t(key));
+            if (key && this.has(key)) el.setAttribute("aria-label", this.t(key));
         });
 
         root.querySelectorAll("[data-i18n-title]").forEach((el) => {
             const key = el.getAttribute("data-i18n-title");
-            if (key) el.setAttribute("title", this.t(key));
+            if (key && this.has(key)) el.setAttribute("title", this.t(key));
         });
 
         root.querySelectorAll("[data-i18n-alt]").forEach((el) => {
             const key = el.getAttribute("data-i18n-alt");
-            if (key) el.setAttribute("alt", this.t(key));
+            if (key && this.has(key)) el.setAttribute("alt", this.t(key));
         });
     }
 
