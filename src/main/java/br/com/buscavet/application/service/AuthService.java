@@ -181,7 +181,7 @@ public class AuthService {
         String importedPicture = PhotoUrlValidator.sanitizeExternalPictureUrl(request.pictureUrl());
         AccountRole requestedRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
 
-        // Regra de segurança: nunca vincular identidade externa apenas por igualdade de e-mail
+        // Regra de segurança: nunca vincular provedor diferente ou conta local por senha apenas por igualdade de e-mail
         Optional<VetAccount> byProviderSubject = accountRepository.findByProviderAndSubject(provider, subject);
         VetAccount account;
         if (byProviderSubject.isPresent()) {
@@ -218,12 +218,11 @@ public class AuthService {
             Optional<VetAccount> existingByEmail = accountRepository.findByEmail(normalizedEmail);
             if (existingByEmail.isPresent()) {
                 VetAccount existing = existingByEmail.get();
-                boolean isLegacySameProvider = provider.equalsIgnoreCase(existing.provider())
-                        && existing.passwordHash() == null
-                        && (isBlank(existing.providerSubject()) || existing.providerSubject().equalsIgnoreCase(normalizedEmail));
-                if (!isLegacySameProvider) {
-                    log.warn("AUTH_OIDC_CONFLICT provider={} existingProvider={} reason=email_already_registered_with_different_identity",
-                            provider, existing.provider());
+                boolean isSameOidcProviderAccount = provider.equalsIgnoreCase(existing.provider())
+                        && existing.passwordHash() == null;
+                if (!isSameOidcProviderAccount) {
+                    log.warn("AUTH_OIDC_CONFLICT accountId={} provider={} existingProvider={} hasSubject={} reason=email_already_registered_with_different_identity",
+                            existing.id(), provider, existing.provider(), !isBlank(existing.providerSubject()));
                     throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
                 }
                 if (!existing.hasRole(requestedRole)) {
@@ -252,7 +251,7 @@ public class AuthService {
                 if (isBlank(existing.photoUrl()) && importedPicture != null) {
                     syncImportedPhotoToProfiles(account, importedPicture);
                 }
-                log.info("AUTH_OIDC_LEGACY_SUBJECT_MIGRATED accountId={} provider={}", account.id(), provider);
+                log.info("AUTH_OIDC_SUBJECT_SYNCED accountId={} provider={}", account.id(), provider);
                 return buildAuthResponse(account);
             }
             Instant now = Instant.now();
