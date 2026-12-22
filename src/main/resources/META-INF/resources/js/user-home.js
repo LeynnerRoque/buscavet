@@ -4,7 +4,7 @@ import { TutorApiService } from "./services/TutorApiService.js";
 import { CareApiService } from "./services/CareApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261222-chat2";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat3";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
@@ -882,6 +882,10 @@ floatingChat = new FloatingChatBubbleView({
     onUnreadChanged: () => {},
     onMarkedRead: () => {
         notificationBell?.refresh();
+    },
+    onUnauthorized: () => {
+        clearTutorSessionState();
+        window.location.replace("/?authRequired=1&role=TUTOR");
     }
 });
 
@@ -955,7 +959,26 @@ document.querySelectorAll(".vet-tab").forEach((tabBtn) => {
     tabBtn.addEventListener("click", () => activateTab(tabBtn.dataset.tab));
 });
 
+function clearTutorSessionState() {
+    currentUser = null;
+    currentTutorProfile = null;
+    currentTutorReputation = null;
+    floatingChat?.resetSession();
+    notificationBell?.resetSession();
+    careDetail?.close({ restoreFocus: false });
+    careWizard?.close({ restoreFocus: false });
+    tutorCareListEl?.replaceChildren();
+}
+
+window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+        clearTutorSessionState();
+        window.location.reload();
+    }
+});
+
 document.querySelector("#logout-button")?.addEventListener("click", async () => {
+    clearTutorSessionState();
     await tutorApi.logout();
     window.location.assign("/");
 });
@@ -1010,6 +1033,11 @@ async function bootstrap() {
         if (switchToVetHomeLink) switchToVetHomeLink.hidden = false;
         if (menuVetPortalItem) menuVetPortalItem.hidden = false;
     }
+
+    // Bind chat & notification components strictly to the verified authenticated Tutor accountId
+    const authenticatedAccountId = currentUser.accountId ?? currentUser.id;
+    floatingChat.setAuthenticatedAccount(authenticatedAccountId);
+    notificationBell.setAuthenticatedAccount(authenticatedAccountId);
 
     try {
         const [tutorProfile, pets] = await Promise.all([

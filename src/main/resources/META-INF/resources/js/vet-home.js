@@ -1,6 +1,6 @@
 import { MapView } from "./map/MapView.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261222-chat2";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat3";
 import { CareApiService } from "./services/CareApiService.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
@@ -140,6 +140,10 @@ class VetHomeController {
             },
             onMarkedRead: () => {
                 this.notificationBell?.refresh();
+            },
+            onUnauthorized: () => {
+                this.clearSessionState();
+                window.location.replace("/?authRequired=1&role=VETERINARIAN");
             }
         });
 
@@ -457,8 +461,28 @@ class VetHomeController {
         }
     }
 
+    clearSessionState() {
+        this.currentUser = null;
+        this.existingProfile = null;
+        this.requests = [];
+        this.requestCounters = {};
+        this.floatingChat?.resetSession();
+        this.notificationBell?.resetSession();
+        this.careDetail?.close({ restoreFocus: false });
+        this.requestsListEl?.replaceChildren();
+        document.querySelector("#vet-conversations-list")?.replaceChildren();
+    }
+
     bindEvents() {
+        window.addEventListener("pageshow", (event) => {
+            if (event.persisted) {
+                this.clearSessionState();
+                window.location.reload();
+            }
+        });
+
         document.querySelector("#logout-button")?.addEventListener("click", async () => {
+            this.clearSessionState();
             await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => { });
             window.localStorage.removeItem(TOKEN_KEY);
             window.location.href = "/";
@@ -610,7 +634,7 @@ class VetHomeController {
         if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return;
         document.querySelector("#vet-latitude").value = numLat.toFixed(6);
         document.querySelector("#vet-longitude").value = numLng.toFixed(6);
-        this.map.setSelectionLocation({ lat: numLat, lng: numLng });
+        this.map.setSelectionLocation({ lat: numLat, lng: numLng }, { notify: false });
     }
 
     async bootstrap() {
@@ -644,6 +668,9 @@ class VetHomeController {
         }
 
         document.querySelector("#vet-session-user").textContent = `${user.fullName} (${user.email})`;
+        const authenticatedAccountId = user.accountId ?? user.id;
+        this.floatingChat.setAuthenticatedAccount(authenticatedAccountId);
+        this.notificationBell.setAuthenticatedAccount(authenticatedAccountId);
         if (roles.includes("TUTOR")) {
             const topbarLink = document.querySelector("#switch-to-user-home");
             const menuTutorItem = document.querySelector("#menu-tutor-home-item");

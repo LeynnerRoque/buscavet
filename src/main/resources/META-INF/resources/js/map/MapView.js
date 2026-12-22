@@ -75,7 +75,10 @@ export class MapView {
     handleResize = () => this.invalidateSize();
 
     invalidateSize() {
-        window.setTimeout(() => this.map.resize(), 220);
+        window.clearTimeout(this.resizeTimer);
+        this.resizeTimer = window.setTimeout(() => {
+            this.runWithoutMoveTrigger(() => this.map.resize(), 250);
+        }, 220);
     }
 
     sync3DButtonsUI(enabled3D) {
@@ -637,7 +640,7 @@ export class MapView {
         this.map.getCanvas().style.cursor = enabled ? "crosshair" : "";
     }
 
-    setSelectionLocation(location) {
+    setSelectionLocation(location, { notify = true } = {}) {
         const coordinates = { latitude: location.lat, longitude: location.lng };
         this.setPickMode(false);
         if (this.selectionMarker) this.selectionMarker.remove();
@@ -657,11 +660,13 @@ export class MapView {
 
         this.selectionMarker.on("dragend", () => {
             const position = this.selectionMarker.getLngLat();
-            this.onMapLocationSelected({ latitude: position.lat, longitude: position.lng });
+            this.onMapLocationSelected?.({ latitude: position.lat, longitude: position.lng });
         });
 
         this.centerOn(coordinates, 16);
-        this.onMapLocationSelected(coordinates);
+        if (notify) {
+            this.onMapLocationSelected?.(coordinates);
+        }
     }
 
     clearSelectionLocation() {

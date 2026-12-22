@@ -19,7 +19,9 @@ export class NotificationBellView {
         this.unreadCount = 0;
         this.pollTimer = null;
         this.inFlight = false;
-        this.boundPageHide = () => this.stopPolling();
+        this.sessionEpoch = 0;
+        this.sessionAccountId = null;
+        this.boundPageHide = () => this.resetSession();
         window.addEventListener("pagehide", this.boundPageHide);
 
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
@@ -85,11 +87,33 @@ export class NotificationBellView {
         }
     }
 
+    setAuthenticatedAccount(accountId) {
+        const parsed = accountId != null && Number.isFinite(Number(accountId)) ? Number(accountId) : null;
+        if (this.sessionAccountId !== parsed) {
+            this.resetSession();
+            this.sessionAccountId = parsed;
+        }
+    }
+
+    resetSession() {
+        this.sessionEpoch += 1;
+        this.sessionAccountId = null;
+        this.stopPolling();
+        this.items = [];
+        this.unreadCount = 0;
+        this.renderBadge();
+        this.listEl?.replaceChildren();
+        this.close({ restoreFocus: false });
+    }
+
     async refresh() {
-        if (this.inFlight) return;
+        if (this.inFlight || this.sessionAccountId == null) return;
+        const epoch = this.sessionEpoch;
+        const accountId = this.sessionAccountId;
         this.inFlight = true;
         try {
             const data = await this.api.listNotifications({ page: 0, size: 25 });
+            if (this.sessionEpoch !== epoch || this.sessionAccountId !== accountId) return;
             this.items = Array.isArray(data?.items) ? data.items : [];
             this.unreadCount = Number(data?.unreadCount || 0);
             this.renderBadge();
@@ -97,8 +121,10 @@ export class NotificationBellView {
                 this.renderList();
             }
             this.onNotificationsUpdated?.(this.items, this.unreadCount);
-        } catch {
-            // Silent retry on next cycle
+        } catch (err) {
+            if (err?.status === 401) {
+                this.resetSession();
+            }
         } finally {
             this.inFlight = false;
         }

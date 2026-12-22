@@ -58,21 +58,21 @@ public class ServiceChatService {
 
     public ChatMessagesPageResponse listMessages(Long viewerAccountId, long requestId, Long afterId, int limit) {
         ServiceRequestItem req = requireAuthorizedParticipant(viewerAccountId, requestId);
-        if (!req.status().allowsChatRead()) {
-            throw new BadRequestException("O chat é habilitado somente após a aceitação do chamado.");
+        if (!req.hasConfirmedVetAcceptance()) {
+            throw new BadRequestException("O chat é habilitado somente após a aceitação do chamado por um veterinário.");
         }
         List<ChatMessageResponse> messages = chatRepository.findByRequestId(requestId, afterId, limit)
                 .stream()
                 .map(m -> ChatMessageResponse.fromDomain(m, viewerAccountId))
                 .toList();
         long unread = chatRepository.countUnreadForRecipient(requestId, viewerAccountId);
-        return new ChatMessagesPageResponse(requestId, req.status().allowsChatSend(), unread, messages);
+        return new ChatMessagesPageResponse(requestId, req.hasActiveChat(), unread, messages);
     }
 
     @Transactional
     public ChatMessageResponse sendMessage(Long senderAccountId, long requestId, SendChatMessageRequest payload) {
         ServiceRequestItem req = requireAuthorizedParticipant(senderAccountId, requestId);
-        if (!req.status().allowsChatSend()) {
+        if (!req.hasActiveChat()) {
             throw new BadRequestException("O envio de mensagens está disponível apenas para atendimentos aceitos, agendados ou em andamento.");
         }
         enforceRateLimit(senderAccountId);
@@ -122,7 +122,7 @@ public class ServiceChatService {
     @Transactional
     public int markRead(Long viewerAccountId, long requestId) {
         ServiceRequestItem req = requireAuthorizedParticipant(viewerAccountId, requestId);
-        if (!req.status().allowsChatRead()) {
+        if (!req.hasConfirmedVetAcceptance()) {
             return 0;
         }
         int marked = chatRepository.markReadForRecipient(requestId, viewerAccountId, Instant.now());
@@ -139,6 +139,9 @@ public class ServiceChatService {
     }
 
     private ServiceRequestItem requireAuthorizedParticipant(Long accountId, long requestId) {
+        if (accountId == null) {
+            throw new ForbiddenException("Sessão autenticada obrigatória para acessar esta conversa.");
+        }
         ServiceRequestItem req = requestRepository.findRequestById(requestId)
                 .orElseThrow(() -> new NotFoundException("Atendimento não encontrado."));
         Long vetAccountId = resolveVetAccountId(req);
