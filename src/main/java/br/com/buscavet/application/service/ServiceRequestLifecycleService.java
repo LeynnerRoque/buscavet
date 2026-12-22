@@ -703,7 +703,7 @@ public class ServiceRequestLifecycleService {
         counters.put("in_progress", all.stream().filter(r -> r.status() == ServiceRequestStatus.IN_PROGRESS).count());
         counters.put("history", all.stream().filter(r -> r.status().isTerminal()).count());
         counters.put("completed", completedCount);
-        counters.put("conversations", all.stream().filter(r -> r.status().allowsChatRead()).count());
+        counters.put("conversations", all.stream().filter(ServiceRequestItem::hasConfirmedVetAcceptance).count());
 
         List<ServiceRequestItem> filtered = all.stream()
                 .filter(r -> matchesBucket(r, bucket))
@@ -804,8 +804,15 @@ public class ServiceRequestLifecycleService {
             ) * 100.0) / 100.0;
         }
 
-        long unread = req.status().allowsChatRead() ? chatService.countUnread(req.id(), viewerAccountId) : 0L;
-        var latestMsgOpt = req.status().allowsChatRead() ? chatService.findLatestMessage(req.id()) : Optional.<br.com.buscavet.domain.model.ServiceChatMessage>empty();
+        Long resolvedVetAccountId = req.vetAccountId() != null
+                ? req.vetAccountId()
+                : (vetProfile != null ? vetProfile.accountId() : null);
+
+        boolean canChat = req.hasConfirmedVetAcceptance() && resolvedVetAccountId != null && req.tutorAccountId() != null;
+        boolean canSendChat = req.hasActiveChat() && resolvedVetAccountId != null && req.tutorAccountId() != null;
+
+        long unread = canChat ? chatService.countUnread(req.id(), viewerAccountId) : 0L;
+        var latestMsgOpt = canChat ? chatService.findLatestMessage(req.id()) : Optional.<br.com.buscavet.domain.model.ServiceChatMessage>empty();
         String lastMessagePreview = latestMsgOpt.map(m -> {
             String text = m.content() != null ? m.content().trim() : "";
             return text.length() > 110 ? text.substring(0, 107) + "..." : text;
@@ -826,9 +833,6 @@ public class ServiceRequestLifecycleService {
                 ? toLightweightPhotoUrl(pet.photoUrl(), "/api/media/avatar/pet/" + pet.id())
                 : null;
 
-        Long resolvedVetAccountId = req.vetAccountId() != null
-                ? req.vetAccountId()
-                : (vetProfile != null ? vetProfile.accountId() : null);
         ReputationSummary vetRep = resolvedVetAccountId != null
                 ? cache.vetReputations.computeIfAbsent(resolvedVetAccountId, id -> reviewService.computeReputation(id, AccountRole.VETERINARIAN))
                 : ReputationSummary.empty();
@@ -839,6 +843,7 @@ public class ServiceRequestLifecycleService {
         return new CareRequestSummary(
                 req.id(),
                 req.vetProfileId(),
+                resolvedVetAccountId,
                 vetProfile != null ? vetProfile.nome() : "Veterinário",
                 vetProfile != null ? vetProfile.crmv() : "",
                 vetProfile != null ? vetProfile.cidade() : "",
@@ -886,7 +891,8 @@ public class ServiceRequestLifecycleService {
                 unread,
                 lastMessagePreview,
                 lastMessageAt,
-                req.status().allowsChatRead(),
+                canChat,
+                canSendChat,
                 canReview,
                 viewerHasReviewed
         );
@@ -980,7 +986,7 @@ public class ServiceRequestLifecycleService {
             case "upcoming", "scheduled" -> r.status() == ServiceRequestStatus.ACCEPTED || r.status() == ServiceRequestStatus.SCHEDULED;
             case "in_progress", "active" -> r.status() == ServiceRequestStatus.IN_PROGRESS;
             case "history" -> r.status().isTerminal();
-            case "conversations", "chat" -> r.status().allowsChatRead();
+            case "conversations", "chat" -> r.hasConfirmedVetAcceptance();
             default -> r.status().name().equalsIgnoreCase(bucket.trim());
         };
     }

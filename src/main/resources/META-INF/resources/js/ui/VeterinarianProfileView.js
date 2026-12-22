@@ -43,12 +43,15 @@ export class VeterinarianProfileView {
     }
 
     render(selectedItem) {
+        const wasOpen = this.isOpen();
         this.lastSelected = selectedItem;
         if (!selectedItem || !selectedItem.data) {
             this.panel.classList.remove("is-open");
             this.panel.setAttribute("aria-hidden", "true");
             this.content.replaceChildren();
-            this.onVisibilityChange();
+            if (wasOpen) {
+                this.onVisibilityChange();
+            }
             return;
         }
 
@@ -60,7 +63,9 @@ export class VeterinarianProfileView {
 
         this.panel.classList.add("is-open");
         this.panel.setAttribute("aria-hidden", "false");
-        this.onVisibilityChange();
+        if (!wasOpen) {
+            this.onVisibilityChange();
+        }
     }
 
     renderEstablishment(est) {

@@ -93,6 +93,7 @@ public final class CareLifecycleDtos {
     public record CareRequestSummary(
             Long id,
             Long vetProfileId,
+            Long vetAccountId,
             String vetName,
             String vetCrmv,
             String vetCity,
@@ -141,6 +142,7 @@ public final class CareLifecycleDtos {
             String lastMessagePreview,
             Instant lastMessageAt,
             boolean canChat,
+            boolean canSendChat,
             boolean canReview,
             boolean viewerHasReviewed
     ) {}

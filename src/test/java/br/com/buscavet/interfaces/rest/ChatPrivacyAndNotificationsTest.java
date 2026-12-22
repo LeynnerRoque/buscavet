@@ -237,5 +237,68 @@ class ChatPrivacyAndNotificationsTest {
                 .statusCode(200)
                 .body("canSend", equalTo(false))
                 .body("messages.size()", equalTo(1));
+
+        // 8. Cancelled request BEFORE any vet accepted has canChat=false and rejects chat access (400)
+        Number cancelledBeforeAcceptId = given()
+                .cookie("BUSCAVET_SESSION", tutorACookie)
+                .contentType(ContentType.JSON)
+                .body(Map.ofEntries(
+                        Map.entry("vetProfileId", vetAProfileId),
+                        Map.entry("petName", "Pipoca"),
+                        Map.entry("petSpecies", "CAT"),
+                        Map.entry("specialty", "Clínica Geral"),
+                        Map.entry("modality", "CLINIC"),
+                        Map.entry("urgency", "IMMEDIATE"),
+                        Map.entry("reason", "Cancelado antes do aceite")
+                ))
+                .when()
+                .post("/api/service-requests")
+                .then()
+                .statusCode(201)
+                .body("request.canChat", equalTo(false))
+                .body("request.canSendChat", equalTo(false))
+                .extract()
+                .path("request.id");
+
+        given()
+                .cookie("BUSCAVET_SESSION", tutorACookie)
+                .contentType(ContentType.JSON)
+                .body(Map.of("reason", "Desisti antes do aceite"))
+                .when()
+                .patch("/api/service-requests/" + cancelledBeforeAcceptId.longValue() + "/cancel")
+                .then()
+                .statusCode(200)
+                .body("request.status", equalTo("CANCELLED"))
+                .body("request.canChat", equalTo(false))
+                .body("request.canSendChat", equalTo(false));
+
+        given()
+                .cookie("BUSCAVET_SESSION", tutorACookie)
+                .when()
+                .get("/api/service-requests/" + cancelledBeforeAcceptId.longValue() + "/messages")
+                .then()
+                .statusCode(400);
+
+        // 9. Tutor B and Vet B see ZERO requests/conversations belonging to Tutor A / Vet A
+        given().cookie("BUSCAVET_SESSION", tutorBCookie)
+                .when().get("/api/tutor/me/requests?bucket=conversations")
+                .then()
+                .statusCode(200)
+                .body("items.size()", equalTo(0));
+
+        given().cookie("BUSCAVET_SESSION", vetBCookie)
+                .when().get("/api/vet-portal/me/requests?bucket=conversations")
+                .then()
+                .statusCode(200)
+                .body("items.size()", equalTo(0));
+
+        // 10. Notifications of Tutor A / Vet A cannot be marked read by Tutor B / Vet B (404)
+        Number vetANotifId = given().cookie("BUSCAVET_SESSION", vetACookie)
+                .when().get("/api/notifications")
+                .then().statusCode(200)
+                .extract().path("items[0].id");
+        given().cookie("BUSCAVET_SESSION", vetBCookie)
+                .when().patch("/api/notifications/" + vetANotifId.longValue() + "/read")
+                .then().statusCode(404);
     }
 }

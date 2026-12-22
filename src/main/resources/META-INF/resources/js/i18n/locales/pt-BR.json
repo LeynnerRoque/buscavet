@@ -660,5 +660,7 @@
   "chat.switchConversationAria": "Alternar conversa de atendimento",
   "chat.minimizeButton": "Minimizar chat",
   "chat.statusSent": "Enviada",
-  "chat.statusRead": "Lida"
+  "chat.statusRead": "Lida",
+  "chat.serverTemporarilyUnavailable": "Serviço temporariamente indisponível. Tente novamente em instantes.",
+  "chat.retryButton": "Tentar novamente"
 }

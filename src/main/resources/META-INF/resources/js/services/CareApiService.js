@@ -34,18 +34,22 @@ export class CareApiService {
         });
     }
 
-    async listTutorRequests({ bucket = "all", modality = "", page = 0, size = 20 } = {}) {
+    async listTutorRequests({ bucket = "all", modality = "", page = 0, size = 20, signal = undefined } = {}) {
         const params = new URLSearchParams({ bucket, page: String(page), size: String(size) });
         if (modality) params.set("modality", modality);
-        return this.request(`/api/tutor/me/requests?${params.toString()}`);
+        return this.request(`/api/tutor/me/requests?${params.toString()}`, {
+            ...(signal ? { signal } : {})
+        });
     }
 
-    async listVetRequests({ bucket = "all", modality = "", period = "all", specialty = "", status = "", page = 0, size = 20 } = {}) {
+    async listVetRequests({ bucket = "all", modality = "", period = "all", specialty = "", status = "", page = 0, size = 20, signal = undefined } = {}) {
         const params = new URLSearchParams({ bucket, period, page: String(page), size: String(size) });
         if (modality) params.set("modality", modality);
         if (specialty) params.set("specialty", specialty);
         if (status) params.set("status", status);
-        return this.request(`/api/vet-portal/me/requests?${params.toString()}`);
+        return this.request(`/api/vet-portal/me/requests?${params.toString()}`, {
+            ...(signal ? { signal } : {})
+        });
     }
 
     async getRequestDetail(id) {

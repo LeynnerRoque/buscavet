@@ -45,6 +45,27 @@ public record ServiceRequestItem(
         Instant requestedAt,
         long version
 ) {
+    /**
+     * True only when a veterinarian actually accepted this request (excludes PENDING, REJECTED, EXPIRED,
+     * and requests cancelled before any veterinarian accepted them).
+     */
+    public boolean hasConfirmedVetAcceptance() {
+        if (status == null || !status.allowsChatRead()) {
+            return false;
+        }
+        if (status == ServiceRequestStatus.CANCELLED && confirmedAt == null) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * True only while the accepted appointment is actively open for live messaging (ACCEPTED, SCHEDULED, IN_PROGRESS).
+     */
+    public boolean hasActiveChat() {
+        return hasConfirmedVetAcceptance() && status.allowsChatSend();
+    }
+
     public ServiceRequestItem(
             Long id,
             Long vetProfileId,

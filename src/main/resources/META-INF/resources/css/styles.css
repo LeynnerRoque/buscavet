@@ -4569,6 +4569,17 @@ html {
     font-size: calc(12px * var(--font-scale));
 }
 
+.floating-chat-error-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--surface-soft);
+    border-top: 1px solid var(--border-subtle);
+    text-align: center;
+}
+
 .floating-chat-form {
     display: flex;
     align-items: center;
