@@ -6,6 +6,7 @@ import {
     SPECIAL_BREED_VALUES
 } from "../config/PetCatalog.js";
 import { trapFocusInContainer } from "./FocusTrap.js";
+import { compressAvatarFile } from "./ImageResizer.js";
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -297,7 +298,7 @@ export class PetManagerView {
         }
     }
 
-    handlePhotoSelected() {
+    async handlePhotoSelected() {
         const file = this.photoInput.files?.[0];
         if (!file) return;
         this.messageEl.classList.remove("is-success");
@@ -311,15 +312,13 @@ export class PetManagerView {
             this.photoInput.value = "";
             return;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-            if (typeof reader.result === "string") {
-                this.photoDataUrl = reader.result;
-                this.messageEl.textContent = "";
-                this.syncPhotoPreview();
-            }
-        };
-        reader.readAsDataURL(file);
+        try {
+            this.photoDataUrl = await compressAvatarFile(file);
+            this.messageEl.textContent = "";
+            this.syncPhotoPreview();
+        } catch {
+            this.messageEl.textContent = this.t("pets.photoInvalidType");
+        }
     }
 
     syncPhotoPreview() {

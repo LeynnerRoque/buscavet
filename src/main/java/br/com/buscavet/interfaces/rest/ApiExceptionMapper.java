@@ -10,8 +10,10 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
+import lombok.extern.slf4j.Slf4j;
 
 @Provider
+@Slf4j
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
     @Override
     public Response toResponse(RuntimeException exception) {
@@ -50,6 +52,7 @@ public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
         if (exception instanceof IllegalArgumentException) {
             return error(Response.Status.BAD_REQUEST, exception.getMessage());
         }
+        log.error("Unhandled API exception: {}", exception.getMessage(), exception);
         return error(Response.Status.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 

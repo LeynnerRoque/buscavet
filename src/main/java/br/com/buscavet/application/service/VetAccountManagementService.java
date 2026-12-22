@@ -50,7 +50,8 @@ public class VetAccountManagementService {
                         dist = haversineKm(lat, lng, profile.latitude(), profile.longitude());
                     }
                     ReputationSummary rep = reviewService.computeReputation(profile.accountId(), AccountRole.VETERINARIAN);
-                    return VetProfileResponse.fromDomain(profile, dist, rep.averageRating(), rep.reviewCount());
+                    VetProfile lightweight = withLightweightAvatar(profile);
+                    return VetProfileResponse.fromDomain(lightweight, dist, rep.averageRating(), rep.reviewCount());
                 })
                 .filter(item -> radiusKm == null || item.distanceKm() == null || item.distanceKm() <= radiusKm)
                 .toList();
@@ -62,8 +63,35 @@ public class VetAccountManagementService {
                     ? haversineKm(lat, lng, profile.latitude(), profile.longitude())
                     : null;
             ReputationSummary rep = reviewService.computeReputation(profile.accountId(), AccountRole.VETERINARIAN);
-            return VetProfileResponse.fromDomain(profile, dist, rep.averageRating(), rep.reviewCount());
+            return VetProfileResponse.fromDomain(withLightweightAvatar(profile), dist, rep.averageRating(), rep.reviewCount());
         });
+    }
+
+    private static VetProfile withLightweightAvatar(VetProfile profile) {
+        String raw = profile.photoUrl();
+        if (raw == null || raw.isBlank() || !raw.trim().startsWith("data:image/")) {
+            return profile;
+        }
+        String url = "/api/media/avatar/vet/" + profile.id() + "?v=" + Integer.toHexString(Math.abs(raw.trim().hashCode()));
+        return new VetProfile(
+                profile.id(),
+                profile.accountId(),
+                profile.nome(),
+                profile.crmv(),
+                profile.email(),
+                profile.telefone(),
+                profile.cidade(),
+                url,
+                profile.especialidades(),
+                profile.acceptsInsurance(),
+                profile.insurances(),
+                profile.homeService(),
+                profile.open24Hours(),
+                profile.weeklySchedule(),
+                profile.latitude(),
+                profile.longitude(),
+                profile.updatedAt()
+        );
     }
 
     public Optional<VetProfileResponse> findMyProfile(Long accountId) {

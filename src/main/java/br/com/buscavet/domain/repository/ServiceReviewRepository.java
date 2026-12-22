@@ -1,5 +1,6 @@
 package br.com.buscavet.domain.repository;
 
+import br.com.buscavet.domain.model.ReputationSummary;
 import br.com.buscavet.domain.model.ServiceReview;
 
 import java.util.List;
@@ -9,5 +10,6 @@ public interface ServiceReviewRepository {
     List<ServiceReview> findReviewsByRequestId(Long requestId);
     Optional<ServiceReview> findByRequestIdAndReviewerAccountId(Long requestId, Long reviewerAccountId);
     List<ServiceReview> findByTargetAccountIdAndTargetRole(Long targetAccountId, String targetRole);
+    ReputationSummary summarizeByTarget(Long targetAccountId, String targetRole);
     ServiceReview save(ServiceReview review);
 }

@@ -124,11 +124,7 @@ public class ServiceReviewService {
         if (targetAccountId == null || targetRole == null) {
             return ReputationSummary.empty();
         }
-        List<ServiceReview> valid = reviewRepository.findByTargetAccountIdAndTargetRole(targetAccountId, targetRole.name())
-                .stream()
-                .filter(r -> !"REMOVED".equals(r.moderationStatus()))
-                .toList();
-        return summarize(valid);
+        return reviewRepository.summarizeByTarget(targetAccountId, targetRole.name());
     }
 
     public ReputationResponse getReputationForTarget(Long targetAccountId, AccountRole targetRole) {
@@ -157,6 +153,10 @@ public class ServiceReviewService {
         String petName = requestRepository.findRequestById(requestId)
                 .map(ServiceRequestItem::petName)
                 .orElse(null);
+        return listForRequest(requestId, petName);
+    }
+
+    public List<ReviewResponse> listForRequest(long requestId, String petName) {
         return reviewRepository.findReviewsByRequestId(requestId).stream()
                 .filter(r -> !"REMOVED".equals(r.moderationStatus()))
                 .map(r -> ReviewResponse.fromDomain(r, petName))
