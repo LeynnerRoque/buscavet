@@ -673,5 +673,8 @@
   "travel.legendRoute": "Route",
   "chat.openFloatingButton": "Open appointment chat",
   "chat.floatingAriaLabel": "Appointment chat with {name}",
-  "chat.switchConversationAria": "Switch appointment conversation"
+  "chat.switchConversationAria": "Switch appointment conversation",
+  "chat.minimizeButton": "Minimize chat",
+  "chat.statusSent": "Sent",
+  "chat.statusRead": "Read"
 }

@@ -657,5 +657,8 @@
   "travel.legendRoute": "Trajeto",
   "chat.openFloatingButton": "Abrir chat do atendimento",
   "chat.floatingAriaLabel": "Chat do atendimento com {name}",
-  "chat.switchConversationAria": "Alternar conversa de atendimento"
+  "chat.switchConversationAria": "Alternar conversa de atendimento",
+  "chat.minimizeButton": "Minimizar chat",
+  "chat.statusSent": "Enviada",
+  "chat.statusRead": "Lida"
 }

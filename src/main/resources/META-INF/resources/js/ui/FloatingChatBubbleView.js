@@ -1,6 +1,15 @@
 import { createIcon } from "./Icons.js";
 import { createInlineRatingBadge } from "./StarRatingComponent.js";
 
+export const CHAT_STATES = Object.freeze({
+    HIDDEN: "HIDDEN",
+    AVAILABLE: "AVAILABLE",
+    OPEN: "OPEN",
+    MINIMIZED: "MINIMIZED",
+    UNREAD: "UNREAD",
+    CLOSED: "CLOSED"
+});
+
 function initialsFromName(name) {
     return (name || "")
         .trim()
@@ -12,27 +21,46 @@ function initialsFromName(name) {
         .toUpperCase() || "BV";
 }
 
+/**
+ * Contextual Floating Chat Component.
+ *
+ * Visibility contract:
+ * - Starts HIDDEN on page load, reload, and fresh login (never auto-opens old conversations).
+ * - Historic conversations alone NEVER keep the floating bubble visible.
+ * - Appears ONLY on valid contextual triggers:
+ *   1. User explicitly opens chat from Appointment Details or Conversations tab -> OPEN
+ *   2. User minimizes an open chat -> MINIMIZED (bubble stays for current session only; never persisted)
+ *   3. A new unread message is detected (or unread CHAT_MESSAGE notification arrives) -> UNREAD
+ *   4. User clicks a CHAT_MESSAGE notification -> OPEN on that exact appointment
+ * - Closing stops message polling immediately, preserves full persisted history, and transitions
+ *   to UNREAD (only if another appointment still has unread messages) or HIDDEN.
+ */
 export class FloatingChatBubbleView {
-    constructor({ api, i18n, viewerRole, onOpenDetail, onUnreadChanged }) {
+    constructor({ api, i18n, viewerRole, onOpenDetail, onUnreadChanged, onMarkedRead }) {
         this.api = api;
         this.i18n = i18n;
         this.viewerRole = viewerRole; // "TUTOR" | "VETERINARIAN"
         this.onOpenDetail = onOpenDetail;
         this.onUnreadChanged = onUnreadChanged;
+        this.onMarkedRead = onMarkedRead;
 
+        this.state = CHAT_STATES.HIDDEN;
         this.conversations = [];
         this.activeRequestId = null;
         this.messages = [];
         this.canSend = false;
         this.lastMessageId = null;
-        this.openState = false;
         this.loadingMessages = false;
         this.errorText = "";
         this.messagePollTimer = null;
-        this.listPollTimer = null;
+        this.listInFlight = false;
+        this.msgInFlight = false;
+        this.activeFetchController = null;
+        this.destroyed = false;
 
         this.root = document.createElement("div");
         this.root.className = "floating-chat-root";
+        this.root.dataset.chatState = this.state;
         this.root.hidden = true;
 
         this.panel = document.createElement("section");
@@ -48,28 +76,45 @@ export class FloatingChatBubbleView {
         this.bubbleBtn.setAttribute("aria-controls", "floating-chat-panel");
         this.bubbleBtn.setAttribute("aria-expanded", "false");
         this.bubbleBtn.addEventListener("click", () => {
-            if (this.openState) {
-                this.close();
+            if (this.state === CHAT_STATES.OPEN) {
+                this.minimize();
             } else {
-                const target = this.getActiveConversation() || this.conversations[0];
-                if (target) this.openForRequest(target.id, target);
+                const target = this.pickBestTargetForBubble();
+                if (target) {
+                    this.openForRequest(target.id, target);
+                }
             }
         });
 
         this.root.append(this.panel, this.bubbleBtn);
         document.body.append(this.root);
 
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && this.openState) {
+        this.boundKeydown = (event) => {
+            if (event.key === "Escape" && this.state === CHAT_STATES.OPEN) {
                 event.preventDefault();
                 this.close();
-                this.bubbleBtn.focus();
             }
-        });
+        };
+        this.boundPageHide = () => this.destroy();
+
+        document.addEventListener("keydown", this.boundKeydown);
+        window.addEventListener("pagehide", this.boundPageHide);
     }
 
     t(key, params) {
         return this.i18n ? this.i18n.t(key, params) : key;
+    }
+
+    getState() {
+        return this.state;
+    }
+
+    getUnreadConversations() {
+        return this.conversations.filter((c) => c && c.canChat && Number(c.unreadMessages || 0) > 0);
+    }
+
+    getTotalUnreadCount() {
+        return this.getUnreadConversations().reduce((sum, c) => sum + Number(c.unreadMessages || 0), 0);
     }
 
     getCounterpart(req) {
@@ -91,43 +136,138 @@ export class FloatingChatBubbleView {
     }
 
     getActiveConversation() {
-        if (!this.activeRequestId) return this.conversations[0] || null;
-        return this.conversations.find((c) => Number(c.id) === Number(this.activeRequestId)) || this.conversations[0] || null;
+        if (!this.activeRequestId) return null;
+        return this.conversations.find((c) => Number(c.id) === Number(this.activeRequestId)) || null;
+    }
+
+    pickBestTargetForBubble() {
+        const unread = this.getUnreadConversations();
+        if (this.state === CHAT_STATES.UNREAD && unread.length > 0) {
+            return unread[0];
+        }
+        const current = this.getActiveConversation();
+        if (current) return current;
+        return unread[0] || this.conversations[0] || null;
     }
 
     sortConversations(items) {
         return [...items]
             .filter((item) => item && item.canChat)
             .sort((a, b) => {
+                const unreadDiff = Number(b.unreadMessages || 0) - Number(a.unreadMessages || 0);
+                if (unreadDiff !== 0) return unreadDiff;
                 const aActive = ["ACCEPTED", "SCHEDULED", "IN_PROGRESS"].includes(a.status) ? 1 : 0;
                 const bActive = ["ACCEPTED", "SCHEDULED", "IN_PROGRESS"].includes(b.status) ? 1 : 0;
                 if (bActive !== aActive) return bActive - aActive;
-                const unreadDiff = Number(b.unreadMessages || 0) - Number(a.unreadMessages || 0);
-                if (unreadDiff !== 0) return unreadDiff;
                 const tsA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : new Date(a.requestedAt || 0).getTime();
                 const tsB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : new Date(b.requestedAt || 0).getTime();
                 return tsB - tsA;
             });
     }
 
+    /**
+     * Marks a conversation as contextually available (e.g., when Appointment Details drawer opens).
+     * Does NOT show the floating bubble unless there are unread messages or the user explicitly opens/minimizes it.
+     */
+    markContextualAvailable(req) {
+        if (!req || !req.canChat) return;
+        this.upsertConversation(req);
+        if (this.state === CHAT_STATES.HIDDEN) {
+            this.activeRequestId = req.id;
+            this.transitionTo(Number(req.unreadMessages || 0) > 0 ? CHAT_STATES.UNREAD : CHAT_STATES.AVAILABLE);
+        }
+    }
+
+    /**
+     * Clears contextual availability when the user closes Appointment Details without opening chat.
+     */
+    clearContextualAvailable() {
+        if (this.state === CHAT_STATES.AVAILABLE) {
+            const unread = this.getUnreadConversations();
+            this.transitionTo(unread.length > 0 ? CHAT_STATES.UNREAD : CHAT_STATES.HIDDEN);
+        }
+    }
+
+    upsertConversation(req) {
+        if (!req || !req.id || !req.canChat) return;
+        const without = this.conversations.filter((c) => Number(c.id) !== Number(req.id));
+        this.conversations = this.sortConversations([req, ...without]);
+    }
+
+    /**
+     * Updates cached conversations from already-fetched API responses without auto-showing the bubble
+     * unless there are actual unread messages or an actively open/minimized session.
+     */
     setConversations(items) {
         this.conversations = this.sortConversations(Array.isArray(items) ? items : []);
-        if (this.conversations.length === 0) {
-            this.close();
-            this.root.hidden = true;
+        const unread = this.getUnreadConversations();
+
+        if (this.state === CHAT_STATES.OPEN) {
+            if (!this.getActiveConversation()) {
+                this.close();
+                return;
+            }
+            this.syncDomVisibility();
+            this.renderBubble();
+            this.renderPanel();
             return;
         }
-        this.root.hidden = false;
-        if (!this.activeRequestId || !this.conversations.some((c) => Number(c.id) === Number(this.activeRequestId))) {
-            this.activeRequestId = this.conversations[0].id;
+
+        if (this.state === CHAT_STATES.MINIMIZED) {
+            if (!this.getActiveConversation()) {
+                this.transitionTo(unread.length > 0 ? CHAT_STATES.UNREAD : CHAT_STATES.HIDDEN);
+                return;
+            }
+            this.syncDomVisibility();
+            this.renderBubble();
+            return;
         }
-        this.renderBubble();
-        if (this.openState) {
-            this.renderPanel();
+
+        // In HIDDEN, AVAILABLE, UNREAD, or CLOSED: only show floating bubble when unread messages exist!
+        if (unread.length > 0) {
+            if (!this.activeRequestId || !unread.some((u) => Number(u.id) === Number(this.activeRequestId))) {
+                this.activeRequestId = unread[0].id;
+            }
+            this.transitionTo(CHAT_STATES.UNREAD);
+        } else if (this.state === CHAT_STATES.UNREAD) {
+            this.transitionTo(CHAT_STATES.HIDDEN);
+        } else {
+            this.syncDomVisibility();
+        }
+    }
+
+    /**
+     * Triggered by NotificationBellView when lightweight notification polling detects
+     * unread CHAT_MESSAGE notifications — avoids continuous heavy polling when chat is HIDDEN.
+     */
+    async syncFromUnreadNotifications(unreadChatNotifications) {
+        if (this.destroyed) return;
+        const unreadChatList = Array.isArray(unreadChatNotifications)
+            ? unreadChatNotifications.filter((n) => n && !n.read && n.type === "CHAT_MESSAGE" && n.referenceRequestId)
+            : [];
+
+        if (unreadChatList.length === 0) {
+            // If there are no unread chat notifications and no unread messages in memory, keep/return HIDDEN when not open/minimized
+            if (this.state === CHAT_STATES.UNREAD && this.getTotalUnreadCount() === 0) {
+                this.transitionTo(CHAT_STATES.HIDDEN);
+            }
+            return;
+        }
+
+        // Only fetch conversation summaries when a real unread message notification arrived!
+        await this.refreshConversations();
+
+        // Ensure bubble becomes UNREAD if user isn't currently reading that exact request
+        const unreadConvs = this.getUnreadConversations();
+        if (unreadConvs.length > 0 && this.state !== CHAT_STATES.OPEN && this.state !== CHAT_STATES.MINIMIZED) {
+            this.activeRequestId = unreadConvs[0].id;
+            this.transitionTo(CHAT_STATES.UNREAD);
         }
     }
 
     async refreshConversations() {
+        if (this.listInFlight || this.destroyed) return;
+        this.listInFlight = true;
         try {
             const paged = this.viewerRole === "TUTOR"
                 ? await this.api.listTutorRequests({ bucket: "conversations", page: 0, size: 30 })
@@ -136,34 +276,66 @@ export class FloatingChatBubbleView {
             this.setConversations(items);
             this.onUnreadChanged?.(items);
         } catch {
-            // Silently wait for next cycle
+            // Keep resilient on transient errors
+        } finally {
+            this.listInFlight = false;
         }
     }
 
-    startPolling(intervalMs = 15000) {
-        this.stopPolling();
-        this.refreshConversations();
-        this.listPollTimer = window.setInterval(() => {
-            if (document.visibilityState === "visible") {
-                this.refreshConversations();
-            }
-        }, intervalMs);
+    transitionTo(nextState) {
+        this.state = nextState;
+        this.root.dataset.chatState = nextState;
+        if (nextState !== CHAT_STATES.OPEN) {
+            this.stopMessagePolling();
+            this.abortActiveFetch();
+        }
+        this.syncDomVisibility();
+        if (this.shouldShowBubble()) {
+            this.renderBubble();
+        }
+        if (nextState === CHAT_STATES.OPEN) {
+            this.renderPanel();
+        }
     }
 
-    stopPolling() {
-        if (this.listPollTimer) {
-            window.clearInterval(this.listPollTimer);
-            this.listPollTimer = null;
+    shouldShowBubble() {
+        return this.state === CHAT_STATES.OPEN
+            || this.state === CHAT_STATES.MINIMIZED
+            || (this.state === CHAT_STATES.UNREAD && this.getTotalUnreadCount() > 0);
+    }
+
+    syncDomVisibility() {
+        const showRoot = this.shouldShowBubble();
+        const showPanel = this.state === CHAT_STATES.OPEN;
+        this.root.hidden = !showRoot;
+        this.panel.hidden = !showPanel;
+        this.root.classList.toggle("is-open", showPanel);
+        this.bubbleBtn.setAttribute("aria-expanded", String(showPanel));
+    }
+
+    abortActiveFetch() {
+        if (this.activeFetchController) {
+            this.activeFetchController.abort();
+            this.activeFetchController = null;
         }
-        this.stopMessagePolling();
     }
 
     startMessagePolling() {
         this.stopMessagePolling();
+        if (this.destroyed || this.state !== CHAT_STATES.OPEN || !this.canSend) {
+            return;
+        }
         this.messagePollTimer = window.setInterval(async () => {
-            if (!this.openState || !this.activeRequestId || document.visibilityState !== "visible") return;
-            await this.pollNewMessages();
-        }, 5000);
+            if (this.destroyed || this.state !== CHAT_STATES.OPEN || !this.activeRequestId || this.msgInFlight || document.visibilityState !== "visible") {
+                return;
+            }
+            this.msgInFlight = true;
+            try {
+                await this.pollNewMessages();
+            } finally {
+                this.msgInFlight = false;
+            }
+        }, 6000);
     }
 
     stopMessagePolling() {
@@ -173,33 +345,52 @@ export class FloatingChatBubbleView {
         }
     }
 
+    /**
+     * Opens the floating chat specifically for the given appointment ID.
+     * Cancels any previous appointment polling/fetch before loading the new one.
+     */
     async openForRequest(requestId, reqObj = null) {
-        if (!requestId) return;
-        if (reqObj && reqObj.canChat && !this.conversations.some((c) => Number(c.id) === Number(requestId))) {
-            this.conversations = this.sortConversations([reqObj, ...this.conversations]);
-        }
-        if (this.conversations.length === 0) {
-            await this.refreshConversations();
-        }
-        const match = this.conversations.find((c) => Number(c.id) === Number(requestId)) || this.conversations[0];
-        if (!match) return;
+        if (!requestId || this.destroyed) return;
 
-        this.root.hidden = false;
+        // Cancel any previous conversation fetch & polling before switching
+        this.stopMessagePolling();
+        this.abortActiveFetch();
+
+        if (reqObj && reqObj.canChat) {
+            this.upsertConversation(reqObj);
+        }
+
+        let match = this.conversations.find((c) => Number(c.id) === Number(requestId));
+        if (!match) {
+            try {
+                const detail = await this.api.getRequestDetail(requestId);
+                if (detail?.request?.canChat) {
+                    this.upsertConversation(detail.request);
+                    match = detail.request;
+                }
+            } catch {
+                // Fallback to refreshing conversations list
+                await this.refreshConversations();
+                match = this.conversations.find((c) => Number(c.id) === Number(requestId));
+            }
+        }
+        if (!match || !match.canChat) {
+            return;
+        }
+
         this.activeRequestId = match.id;
-        this.openState = true;
         this.errorText = "";
         this.messages = [];
         this.lastMessageId = null;
+        this.canSend = false;
         this.loadingMessages = true;
 
-        this.panel.hidden = false;
-        this.root.classList.add("is-open");
-        this.bubbleBtn.setAttribute("aria-expanded", "true");
-        this.renderBubble();
-        this.renderPanel();
-
+        this.transitionTo(CHAT_STATES.OPEN);
         await this.loadMessagesForActive();
-        this.startMessagePolling();
+
+        if (this.state === CHAT_STATES.OPEN && this.canSend) {
+            this.startMessagePolling();
+        }
 
         const inputEl = this.panel.querySelector(".floating-chat-input");
         if (inputEl && !inputEl.disabled) {
@@ -207,44 +398,106 @@ export class FloatingChatBubbleView {
         }
     }
 
+    /**
+     * Minimizes the open chat window to the corner avatar button for this session only
+     * (stops intensive message polling; never persisted across reloads).
+     */
+    minimize() {
+        if (this.state !== CHAT_STATES.OPEN) return;
+        this.transitionTo(CHAT_STATES.MINIMIZED);
+        this.bubbleBtn.focus();
+    }
+
+    /**
+     * Closes the chat window completely, stops polling, preserves all persisted messages,
+     * and hides the floating button unless another appointment still has unread messages.
+     */
     close() {
-        this.openState = false;
         this.stopMessagePolling();
-        this.panel.hidden = true;
-        this.root.classList.remove("is-open");
-        this.bubbleBtn.setAttribute("aria-expanded", "false");
+        this.abortActiveFetch();
+        this.messages = [];
+        this.lastMessageId = null;
+        this.errorText = "";
+
+        const remainingUnread = this.getUnreadConversations();
+        if (remainingUnread.length > 0) {
+            this.activeRequestId = remainingUnread[0].id;
+            this.transitionTo(CHAT_STATES.UNREAD);
+        } else {
+            this.activeRequestId = null;
+            this.transitionTo(CHAT_STATES.HIDDEN);
+        }
+    }
+
+    destroy() {
+        this.destroyed = true;
+        this.stopMessagePolling();
+        this.abortActiveFetch();
+        document.removeEventListener("keydown", this.boundKeydown);
+        window.removeEventListener("pagehide", this.boundPageHide);
     }
 
     async loadMessagesForActive() {
-        if (!this.activeRequestId) return;
+        const targetRequestId = this.activeRequestId;
+        if (!targetRequestId || this.destroyed) return;
+
+        this.abortActiveFetch();
+        const controller = new AbortController();
+        this.activeFetchController = controller;
+
         this.loadingMessages = true;
         this.errorText = "";
         try {
-            const page = await this.api.listMessages(this.activeRequestId, { limit: 100 });
+            const page = await this.api.listMessages(targetRequestId, { limit: 100, signal: controller.signal });
+            if (controller.signal.aborted || Number(this.activeRequestId) !== Number(targetRequestId)) {
+                return;
+            }
             this.messages = Array.isArray(page?.messages) ? page.messages : [];
             this.canSend = Boolean(page?.canSend);
             this.lastMessageId = this.messages.length ? this.messages[this.messages.length - 1].id : null;
-            if (page?.unreadCount > 0) {
-                await this.api.markMessagesRead(this.activeRequestId).catch(() => {});
+
+            const activeConv = this.getActiveConversation();
+            if (Number(page?.unreadCount || 0) > 0 || Number(activeConv?.unreadMessages || 0) > 0) {
+                await this.api.markMessagesRead(targetRequestId).catch(() => {});
                 this.conversations = this.conversations.map((c) =>
-                    Number(c.id) === Number(this.activeRequestId) ? { ...c, unreadMessages: 0 } : c
+                    Number(c.id) === Number(targetRequestId) ? { ...c, unreadMessages: 0 } : c
                 );
                 this.onUnreadChanged?.(this.conversations);
+                this.onMarkedRead?.(targetRequestId);
             }
         } catch (err) {
+            if (err?.name === "AbortError") return;
             this.errorText = err.message || this.t("care.loadError");
         } finally {
-            this.loadingMessages = false;
-            this.renderBubble();
-            if (this.openState) this.renderPanel();
+            if (Number(this.activeRequestId) === Number(targetRequestId)) {
+                this.loadingMessages = false;
+                if (this.shouldShowBubble()) this.renderBubble();
+                if (this.state === CHAT_STATES.OPEN) this.renderPanel();
+            }
         }
     }
 
     async pollNewMessages() {
-        if (!this.activeRequestId) return;
+        const targetRequestId = this.activeRequestId;
+        if (!targetRequestId || this.destroyed || this.state !== CHAT_STATES.OPEN) return;
+
+        const controller = new AbortController();
+        this.activeFetchController = controller;
         try {
-            const page = await this.api.listMessages(this.activeRequestId, { afterId: this.lastMessageId, limit: 50 });
-            this.canSend = Boolean(page?.canSend);
+            const page = await this.api.listMessages(targetRequestId, {
+                afterId: this.lastMessageId,
+                limit: 50,
+                signal: controller.signal
+            });
+            if (controller.signal.aborted || Number(this.activeRequestId) !== Number(targetRequestId)) {
+                return;
+            }
+            const nextCanSend = Boolean(page?.canSend);
+            if (nextCanSend !== this.canSend) {
+                this.canSend = nextCanSend;
+                if (!this.canSend) this.stopMessagePolling();
+                this.renderPanel();
+            }
             if (Array.isArray(page?.messages) && page.messages.length > 0) {
                 const seen = new Set(this.messages.map((m) => m.id));
                 let added = false;
@@ -256,12 +509,18 @@ export class FloatingChatBubbleView {
                 });
                 if (added) {
                     this.lastMessageId = this.messages[this.messages.length - 1].id;
-                    await this.api.markMessagesRead(this.activeRequestId).catch(() => {});
+                    await this.api.markMessagesRead(targetRequestId).catch(() => {});
+                    this.conversations = this.conversations.map((c) =>
+                        Number(c.id) === Number(targetRequestId) ? { ...c, unreadMessages: 0 } : c
+                    );
+                    this.onUnreadChanged?.(this.conversations);
+                    this.onMarkedRead?.(targetRequestId);
                     this.populateMessagesList();
                 }
             }
-        } catch {
-            // Wait for next poll
+        } catch (err) {
+            if (err?.name === "AbortError") return;
+            // Wait for next poll on transient network errors
         }
     }
 
@@ -271,10 +530,10 @@ export class FloatingChatBubbleView {
     }
 
     renderBubble() {
-        const active = this.getActiveConversation();
-        if (!active) return;
-        const counterpart = this.getCounterpart(active);
-        const totalUnread = this.conversations.reduce((sum, c) => sum + Number(c.unreadMessages || 0), 0);
+        const target = this.pickBestTargetForBubble();
+        if (!target) return;
+        const counterpart = this.getCounterpart(target);
+        const totalUnread = this.getTotalUnreadCount();
 
         this.bubbleBtn.replaceChildren();
         const ariaLabel = totalUnread > 0
@@ -367,6 +626,15 @@ export class FloatingChatBubbleView {
             headActions.append(detailBtn);
         }
 
+        const minimizeBtn = document.createElement("button");
+        minimizeBtn.type = "button";
+        minimizeBtn.className = "floating-chat-icon-btn";
+        minimizeBtn.title = this.t("chat.minimizeButton");
+        minimizeBtn.setAttribute("aria-label", this.t("chat.minimizeButton"));
+        minimizeBtn.append(createIcon("minus", { size: 16 }));
+        minimizeBtn.addEventListener("click", () => this.minimize());
+        headActions.append(minimizeBtn);
+
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "floating-chat-icon-btn";
@@ -379,14 +647,17 @@ export class FloatingChatBubbleView {
         header.append(headId, headActions);
         this.panel.append(header);
 
-        // Multi-conversation switcher if user has > 1 chat-enabled appointment
-        if (this.conversations.length > 1) {
+        // Switcher shown only when multiple appointments have unread messages (keeps each appointment clearly separated)
+        const switchable = this.conversations.filter(
+            (c) => Number(c.id) === Number(active.id) || Number(c.unreadMessages || 0) > 0
+        );
+        if (switchable.length > 1) {
             const switcher = document.createElement("div");
             switcher.className = "floating-chat-switcher";
             switcher.setAttribute("role", "tablist");
             switcher.setAttribute("aria-label", this.t("chat.switchConversationAria"));
 
-            this.conversations.forEach((conv) => {
+            switchable.forEach((conv) => {
                 const cp = this.getCounterpart(conv);
                 const isSelected = Number(conv.id) === Number(active.id);
                 const pill = document.createElement("button");
@@ -520,9 +791,18 @@ export class FloatingChatBubbleView {
             meta.className = "care-chat-meta";
             const sender = document.createElement("strong");
             sender.textContent = m.senderName;
-            const time = document.createElement("span");
-            time.textContent = this.formatDate(m.createdAt);
-            meta.append(sender, time);
+            const timeWrap = document.createElement("span");
+            timeWrap.className = "care-chat-time";
+            timeWrap.textContent = this.formatDate(m.createdAt);
+            if (m.mine) {
+                const receipt = createIcon(m.readByRecipient ? "check-check" : "check", {
+                    size: 12,
+                    className: `care-chat-receipt${m.readByRecipient ? " is-read" : ""}`,
+                    ariaLabel: m.readByRecipient ? this.t("chat.statusRead") : this.t("chat.statusSent")
+                });
+                timeWrap.append(receipt);
+            }
+            meta.append(sender, timeWrap);
 
             const body = document.createElement("p");
             body.textContent = m.content;
@@ -533,9 +813,11 @@ export class FloatingChatBubbleView {
     }
 
     rerender() {
-        if (this.conversations.length > 0) {
+        if (this.shouldShowBubble()) {
             this.renderBubble();
-            if (this.openState) this.renderPanel();
+        }
+        if (this.state === CHAT_STATES.OPEN) {
+            this.renderPanel();
         }
     }
 }

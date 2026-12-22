@@ -1,6 +1,6 @@
 import { MapView } from "./map/MapView.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261222-chat1";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat2";
 import { CareApiService } from "./services/CareApiService.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
@@ -8,6 +8,7 @@ import { AppointmentDetailDrawerView } from "./ui/AppointmentDetailDrawerView.js
 import { FloatingChatBubbleView } from "./ui/FloatingChatBubbleView.js";
 import { NotificationBellView } from "./ui/NotificationBellView.js";
 import { createIcon } from "./ui/Icons.js";
+import { compressAvatarFile } from "./ui/ImageResizer.js";
 import { createStarDisplay, createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
 
 const SPECIALTIES = [
@@ -136,6 +137,9 @@ class VetHomeController {
                 const unread = (Array.isArray(items) ? items : []).reduce((sum, r) => sum + Number(r.unreadMessages || 0), 0);
                 this.syncBadge(document.querySelector("#conversations-badge"), unread);
                 this.syncBadge(document.querySelector("#menu-conversations-badge"), unread);
+            },
+            onMarkedRead: () => {
+                this.notificationBell?.refresh();
             }
         });
 
@@ -149,12 +153,13 @@ class VetHomeController {
             preferences: this.preferences,
             viewerRole: "VETERINARIAN",
             onBeforeOpen: () => this.closeOtherDrawers(this.careDetail),
+            onLoaded: (req) => this.floatingChat.markContextualAvailable(req),
+            onClosed: () => this.floatingChat.clearContextualAvailable(),
             onOpenChat: (req) => this.floatingChat.openForRequest(req.id, req),
             onUpdated: () => {
                 this.loadRequests();
                 this.loadConversations();
                 this.loadReviews();
-                this.floatingChat.refreshConversations();
                 this.notificationBell?.refresh();
             }
         });
@@ -170,9 +175,14 @@ class VetHomeController {
             api: this.careApi,
             i18n: this.i18n,
             onBeforeOpen: () => this.closeOtherDrawers(this.notificationBell),
-            onSelectRequest: (reqId) => {
+            onNotificationsUpdated: (items) => this.floatingChat.syncFromUnreadNotifications(items),
+            onSelectNotification: (n) => {
+                if (n.type === "CHAT_MESSAGE" && n.referenceRequestId) {
+                    this.floatingChat.openForRequest(n.referenceRequestId);
+                    return;
+                }
                 this.activateTab("requests");
-                this.careDetail.open(reqId);
+                this.careDetail.open(n.referenceRequestId);
             }
         });
 
@@ -385,7 +395,7 @@ class VetHomeController {
         });
     }
 
-    handlePhotoSelected() {
+    async handlePhotoSelected() {
         const file = this.photoInput?.files?.[0];
         if (!file) return;
         this.messageEl.classList.remove("is-success");
@@ -399,15 +409,13 @@ class VetHomeController {
             this.photoInput.value = "";
             return;
         }
-        const reader = new FileReader();
-        reader.onload = () => {
-            if (typeof reader.result === "string") {
-                this.photoDataUrl = reader.result;
-                this.messageEl.textContent = "";
-                this.syncPhotoPreview();
-            }
-        };
-        reader.readAsDataURL(file);
+        try {
+            this.photoDataUrl = await compressAvatarFile(file);
+            this.messageEl.textContent = "";
+            this.syncPhotoPreview();
+        } catch {
+            this.messageEl.textContent = this.t("pets.photoInvalidType");
+        }
     }
 
     syncPhotoPreview() {
@@ -660,14 +668,13 @@ class VetHomeController {
             this.fillFormWithProfile(profile);
             this.deleteBtn.hidden = false;
             await Promise.all([this.loadRequests(), this.loadConversations(), this.loadReviews()]);
-            this.floatingChat.startPolling(15000);
         } else {
             this.syncPhotoPreview();
             const center = this.map.getCenterCoordinates();
             this.applyCoordinates(center.latitude, center.longitude);
             this.activateTab("profile");
         }
-        this.notificationBell.startPolling(15000);
+        this.notificationBell.startPolling(25000);
     }
 
     fillFormWithProfile(profile) {

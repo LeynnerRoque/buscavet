@@ -102,13 +102,17 @@ public class ServiceChatService {
 
         Long recipientAccountId = senderIsVet ? req.tutorAccountId() : vetAccountId;
         if (recipientAccountId != null && !recipientAccountId.equals(senderAccountId)) {
-            String preview = content.length() > 90 ? content.substring(0, 87) + "..." : content;
+            // Privacy/LGPD: never expose private message body inside notification payloads;
+            // identify only the sender, appointment id, and pet context.
+            String petContext = req.petName() != null && !req.petName().isBlank()
+                    ? " (" + req.petName().trim() + ")"
+                    : "";
             notificationService.notify(
                     recipientAccountId,
                     NotificationType.CHAT_MESSAGE,
                     requestId,
                     "Nova mensagem de " + senderName,
-                    preview
+                    "Você recebeu uma nova mensagem no atendimento #" + requestId + petContext + "."
             );
         }
 
@@ -121,7 +125,9 @@ public class ServiceChatService {
         if (!req.status().allowsChatRead()) {
             return 0;
         }
-        return chatRepository.markReadForRecipient(requestId, viewerAccountId, Instant.now());
+        int marked = chatRepository.markReadForRecipient(requestId, viewerAccountId, Instant.now());
+        notificationService.markReadForRequest(viewerAccountId, NotificationType.CHAT_MESSAGE, requestId);
+        return marked;
     }
 
     public long countUnread(long requestId, Long viewerAccountId) {

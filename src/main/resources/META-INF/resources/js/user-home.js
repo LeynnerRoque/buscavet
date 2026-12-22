@@ -4,7 +4,7 @@ import { TutorApiService } from "./services/TutorApiService.js";
 import { CareApiService } from "./services/CareApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261222-chat1";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat2";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
@@ -631,6 +631,7 @@ async function loadTutorCareRequests() {
 
         tutorCareListEl.replaceChildren();
         const items = Array.isArray(paged?.items) ? paged.items : [];
+        floatingChat?.setConversations(items);
         if (items.length === 0) {
             const empty = document.createElement("p");
             empty.className = "map-caption";
@@ -878,7 +879,10 @@ floatingChat = new FloatingChatBubbleView({
         activateTab("care");
         careDetail.open(reqId);
     },
-    onUnreadChanged: () => {}
+    onUnreadChanged: () => {},
+    onMarkedRead: () => {
+        notificationBell?.refresh();
+    }
 });
 
 careDetail = new AppointmentDetailDrawerView({
@@ -891,10 +895,11 @@ careDetail = new AppointmentDetailDrawerView({
     preferences,
     viewerRole: "TUTOR",
     onBeforeOpen: () => closeOtherDrawers(careDetail),
+    onLoaded: (req) => floatingChat.markContextualAvailable(req),
+    onClosed: () => floatingChat.clearContextualAvailable(),
     onOpenChat: (req) => floatingChat.openForRequest(req.id, req),
     onUpdated: () => {
         loadTutorCareRequests();
-        floatingChat.refreshConversations();
         notificationBell?.refresh();
     }
 });
@@ -910,9 +915,15 @@ notificationBell = new NotificationBellView({
     api: careApi,
     i18n,
     onBeforeOpen: () => closeOtherDrawers(notificationBell),
-    onSelectRequest: (reqId) => {
+    onNotificationsUpdated: (items) => floatingChat.syncFromUnreadNotifications(items),
+    onSelectNotification: (n) => {
+        if (n.type === "CHAT_MESSAGE" && n.referenceRequestId) {
+            activateTab("care");
+            floatingChat.openForRequest(n.referenceRequestId);
+            return;
+        }
         activateTab("care");
-        careDetail.open(reqId);
+        careDetail.open(n.referenceRequestId);
     }
 });
 
@@ -1016,8 +1027,7 @@ async function bootstrap() {
 
     locateAndLoad();
     loadTutorCareRequests();
-    floatingChat.startPolling(15000);
-    notificationBell.startPolling(15000);
+    notificationBell.startPolling(25000);
 }
 
 bootstrap();

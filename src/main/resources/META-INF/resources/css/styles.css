@@ -4629,6 +4629,21 @@ html {
     text-align: center;
 }
 
+.care-chat-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.care-chat-receipt {
+    opacity: 0.72;
+}
+
+.care-chat-receipt.is-read {
+    color: var(--green-on-surface);
+    opacity: 1;
+}
+
 @media (max-width: 640px) {
     .floating-chat-root {
         right: 14px;
