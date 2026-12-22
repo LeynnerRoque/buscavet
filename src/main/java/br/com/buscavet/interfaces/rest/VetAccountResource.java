@@ -7,10 +7,9 @@ import br.com.buscavet.application.dto.VetProfileDtos.CreateServiceRequestPayloa
 import br.com.buscavet.application.dto.VetProfileDtos.ServiceRequestResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileUpsertRequest;
-import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.ServiceRequestLifecycleService;
 import br.com.buscavet.application.service.ServiceReviewService;
-import br.com.buscavet.application.service.SessionTokenService;
+import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.application.service.VetAccountManagementService;
 import br.com.buscavet.domain.model.AccountRole;
 import jakarta.inject.Inject;
@@ -20,7 +19,6 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
@@ -39,21 +37,18 @@ import java.util.Map;
 @Produces(MediaType.APPLICATION_JSON)
 public class VetAccountResource {
     private final VetAccountManagementService service;
-    private final SessionTokenService tokenService;
-    private final AuthService authService;
+    private final SessionAuthenticationService sessionAuth;
     private final ServiceRequestLifecycleService lifecycleService;
     private final ServiceReviewService reviewService;
 
     @Inject
     public VetAccountResource(
             VetAccountManagementService service,
-            SessionTokenService tokenService,
-            AuthService authService,
+            SessionAuthenticationService sessionAuth,
             ServiceRequestLifecycleService lifecycleService,
             ServiceReviewService reviewService) {
         this.service = service;
-        this.tokenService = tokenService;
-        this.authService = authService;
+        this.sessionAuth = sessionAuth;
         this.lifecycleService = lifecycleService;
         this.reviewService = reviewService;
     }
@@ -191,17 +186,6 @@ public class VetAccountResource {
     }
 
     private Long requireAccount(String authorization, String cookieToken) {
-        String raw = null;
-        if (authorization != null && authorization.toLowerCase().startsWith("bearer ")) {
-            raw = authorization.substring(7).trim();
-        } else if (cookieToken != null && !cookieToken.isBlank()) {
-            raw = cookieToken.trim();
-        }
-        Long accountId = tokenService.verifyAndExtractAccountId(raw);
-        if (accountId == null) {
-            throw new NotAuthorizedException("Autenticação necessária");
-        }
-        authService.requireRole(accountId, AccountRole.VETERINARIAN);
-        return accountId;
+        return sessionAuth.requireAccountId(authorization, cookieToken, AccountRole.VETERINARIAN);
     }
 }

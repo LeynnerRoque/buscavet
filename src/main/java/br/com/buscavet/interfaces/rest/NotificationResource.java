@@ -2,14 +2,13 @@ package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.dto.CareLifecycleDtos.NotificationResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.NotificationsPageResponse;
-import br.com.buscavet.application.service.SessionTokenService;
+import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.application.service.UserNotificationService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -27,12 +26,12 @@ import java.util.Map;
 public class NotificationResource {
 
     private final UserNotificationService notificationService;
-    private final SessionTokenService tokenService;
+    private final SessionAuthenticationService sessionAuth;
 
     @Inject
-    public NotificationResource(UserNotificationService notificationService, SessionTokenService tokenService) {
+    public NotificationResource(UserNotificationService notificationService, SessionAuthenticationService sessionAuth) {
         this.notificationService = notificationService;
-        this.tokenService = tokenService;
+        this.sessionAuth = sessionAuth;
     }
 
     @GET
@@ -70,16 +69,6 @@ public class NotificationResource {
     }
 
     private Long requireAccountId(String authorization, String cookieToken) {
-        String raw = null;
-        if (authorization != null && authorization.toLowerCase().startsWith("bearer ")) {
-            raw = authorization.substring(7).trim();
-        } else if (cookieToken != null && !cookieToken.isBlank()) {
-            raw = cookieToken.trim();
-        }
-        Long accountId = tokenService.verifyAndExtractAccountId(raw);
-        if (accountId == null) {
-            throw new NotAuthorizedException("Autenticação necessária");
-        }
-        return accountId;
+        return sessionAuth.requireAccountId(authorization, cookieToken);
     }
 }

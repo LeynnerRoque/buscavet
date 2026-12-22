@@ -15,12 +15,11 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.StartTravelRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.TravelSessionResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.UpdateTravelEtaRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.UpdateTravelLocationRequest;
-import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.ServiceChatService;
 import br.com.buscavet.application.service.ServiceRequestLifecycleService;
 import br.com.buscavet.application.service.ServiceReviewService;
 import br.com.buscavet.application.service.ServiceTravelService;
-import br.com.buscavet.application.service.SessionTokenService;
+import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.domain.model.AccountRole;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -29,7 +28,6 @@ import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -52,8 +50,7 @@ public class ServiceRequestResource {
     private final ServiceTravelService travelService;
     private final ServiceChatService chatService;
     private final ServiceReviewService reviewService;
-    private final SessionTokenService tokenService;
-    private final AuthService authService;
+    private final SessionAuthenticationService sessionAuth;
 
     @Inject
     public ServiceRequestResource(
@@ -61,14 +58,12 @@ public class ServiceRequestResource {
             ServiceTravelService travelService,
             ServiceChatService chatService,
             ServiceReviewService reviewService,
-            SessionTokenService tokenService,
-            AuthService authService) {
+            SessionAuthenticationService sessionAuth) {
         this.lifecycleService = lifecycleService;
         this.travelService = travelService;
         this.chatService = chatService;
         this.reviewService = reviewService;
-        this.tokenService = tokenService;
-        this.authService = authService;
+        this.sessionAuth = sessionAuth;
     }
 
     @GET
@@ -316,19 +311,6 @@ public class ServiceRequestResource {
     }
 
     private Long requireAccount(String authorization, String cookieToken, AccountRole requiredRole) {
-        String raw = null;
-        if (authorization != null && authorization.toLowerCase().startsWith("bearer ")) {
-            raw = authorization.substring(7).trim();
-        } else if (cookieToken != null && !cookieToken.isBlank()) {
-            raw = cookieToken.trim();
-        }
-        Long accountId = tokenService.verifyAndExtractAccountId(raw);
-        if (accountId == null) {
-            throw new NotAuthorizedException("Autenticação necessária");
-        }
-        if (requiredRole != null) {
-            authService.requireRole(accountId, requiredRole);
-        }
-        return accountId;
+        return sessionAuth.requireAccountId(authorization, cookieToken, requiredRole);
     }
 }

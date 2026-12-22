@@ -1,12 +1,13 @@
 package br.com.buscavet.interfaces.rest;
 
-import br.com.buscavet.application.exception.VetAlreadyExistsException;
 import br.com.buscavet.application.exception.GeocodingTimeoutException;
 import br.com.buscavet.application.exception.GeocodingUnavailableException;
 import br.com.buscavet.application.exception.LocationNotFoundException;
+import br.com.buscavet.application.exception.RateLimitExceededException;
+import br.com.buscavet.application.exception.VetAlreadyExistsException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
@@ -14,6 +15,13 @@ import jakarta.ws.rs.ext.Provider;
 public class ApiExceptionMapper implements ExceptionMapper<RuntimeException> {
     @Override
     public Response toResponse(RuntimeException exception) {
+        if (exception instanceof RateLimitExceededException rateLimitEx) {
+            return Response.status(Response.Status.TOO_MANY_REQUESTS)
+                    .header("Retry-After", String.valueOf(rateLimitEx.getRetryAfterSeconds()))
+                    .type(MediaType.APPLICATION_JSON)
+                    .entity(new ApiError(rateLimitEx.getMessage()))
+                    .build();
+        }
         if (exception instanceof WebApplicationException webApplicationException) {
             Response original = webApplicationException.getResponse();
             if (original.hasEntity()) {

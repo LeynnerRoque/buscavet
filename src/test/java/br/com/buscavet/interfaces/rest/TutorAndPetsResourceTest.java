@@ -1,7 +1,12 @@
 package br.com.buscavet.interfaces.rest;
 
+import br.com.buscavet.application.dto.AuthDtos.AuthResponse;
+import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
+import br.com.buscavet.application.service.AuthService;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.BadRequestException;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -14,9 +19,14 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @QuarkusTest
 class TutorAndPetsResourceTest {
+
+    @Inject
+    AuthService authService;
 
     private String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().substring(0, 8) + "@buscavet.test";
@@ -337,7 +347,7 @@ class TutorAndPetsResourceTest {
                 .then()
                 .statusCode(400);
 
-        // OIDC Google com mesmo e-mail de conta local EMAIL NÃO pode assumir a conta
+        // POST /api/auth/oidc/exchange sem ID Token criptográfico deve ser rejeitado com 401
         given()
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -350,53 +360,23 @@ class TutorAndPetsResourceTest {
                 .when()
                 .post("/api/auth/oidc/exchange")
                 .then()
-                .statusCode(400)
-                .body("message", containsString("outro método de acesso"));
+                .statusCode(401);
+
+        // Mesmo após verificação OIDC, conta Google com mesmo e-mail de conta local EMAIL NÃO pode assumir a conta
+        BadRequestException conflictEx = assertThrows(BadRequestException.class, () ->
+                authService.loginWithOidc(new OidcLoginRequest("GOOGLE", email, "Atacante Google", "google-sub-hijack-123", "TUTOR", null))
+        );
+        org.junit.jupiter.api.Assertions.assertTrue(conflictEx.getMessage().contains("outro método de acesso"));
 
         // Conta GOOGLE legada (subject salvo como e-mail) migra de forma segura para o sub real
         String legacyGoogleEmail = uniqueEmail("legacy-google");
-        given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", legacyGoogleEmail,
-                        "fullName", "Vet Google Legado",
-                        "subject", legacyGoogleEmail,
-                        "role", "VETERINARIAN"
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(200);
+        authService.loginWithOidc(new OidcLoginRequest("GOOGLE", legacyGoogleEmail, "Vet Google Legado", legacyGoogleEmail, "VETERINARIAN", null));
+        authService.loginWithOidc(new OidcLoginRequest("GOOGLE", legacyGoogleEmail, "Vet Google Legado", "109876543210987654321", "VETERINARIAN", null));
 
-        given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", legacyGoogleEmail,
-                        "fullName", "Vet Google Legado",
-                        "subject", "109876543210987654321",
-                        "role", "VETERINARIAN"
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(200);
-
-        // Após migrado para sub real, outro sub continua bloqueado (400)
-        given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", legacyGoogleEmail,
-                        "fullName", "Outro Sub",
-                        "subject", "999999999999999999999",
-                        "role", "VETERINARIAN"
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(400);
+        // Após migrado para sub real, outro sub continua bloqueado (BadRequestException)
+        assertThrows(BadRequestException.class, () ->
+                authService.loginWithOidc(new OidcLoginRequest("GOOGLE", legacyGoogleEmail, "Outro Sub", "999999999999999999999", "VETERINARIAN", null))
+        );
     }
 
     @Test
@@ -404,27 +384,15 @@ class TutorAndPetsResourceTest {
         String googlePic = "https://lh3.googleusercontent.com/a/buscavet-test-avatar=s96-c";
         String customPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-        // 1. Novo Tutor via Google importa foto automaticamente
+        // 1. Novo Tutor via Google (fluxo verificado) importa foto automaticamente
         String tutorEmail = uniqueEmail("gmail-tutor");
         String tutorSub = "google-sub-tutor-" + UUID.randomUUID().toString().substring(0, 8);
-        String tutorToken = given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", tutorEmail,
-                        "fullName", "Tutor Gmail",
-                        "subject", tutorSub,
-                        "role", "TUTOR",
-                        "pictureUrl", googlePic
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(200)
-                .body("user.photoUrl", equalTo(googlePic))
-                .body("user.primaryRole", equalTo("TUTOR"))
-                .extract()
-                .path("token");
+        AuthResponse tutorAuth = authService.loginWithOidc(new OidcLoginRequest(
+                "GOOGLE", tutorEmail, "Tutor Gmail", tutorSub, "TUTOR", googlePic
+        ));
+        assertEquals(googlePic, tutorAuth.user().photoUrl());
+        assertEquals("TUTOR", tutorAuth.user().primaryRole());
+        String tutorToken = tutorAuth.token();
 
         given()
                 .cookie("BUSCAVET_SESSION", tutorToken)
@@ -449,43 +417,20 @@ class TutorAndPetsResourceTest {
                 .statusCode(200)
                 .body("photoUrl", equalTo(customPng));
 
-        given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", tutorEmail,
-                        "fullName", "Tutor Gmail",
-                        "subject", tutorSub,
-                        "role", "TUTOR",
-                        "pictureUrl", googlePic
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(200)
-                .body("user.photoUrl", equalTo(customPng));
+        AuthResponse tutorRelogin = authService.loginWithOidc(new OidcLoginRequest(
+                "GOOGLE", tutorEmail, "Tutor Gmail", tutorSub, "TUTOR", googlePic
+        ));
+        assertEquals(customPng, tutorRelogin.user().photoUrl());
 
         // 2. Novo Veterinário via Google importa foto automaticamente e pode trocar/validar no perfil
         String vetEmail = uniqueEmail("gmail-vet");
         String vetSub = "google-sub-vet-" + UUID.randomUUID().toString().substring(0, 8);
-        String vetToken = given()
-                .contentType(ContentType.JSON)
-                .body(Map.of(
-                        "provider", "GOOGLE",
-                        "email", vetEmail,
-                        "fullName", "Dra. Gmail Vet",
-                        "subject", vetSub,
-                        "role", "VETERINARIAN",
-                        "pictureUrl", googlePic
-                ))
-                .when()
-                .post("/api/auth/oidc/exchange")
-                .then()
-                .statusCode(200)
-                .body("user.photoUrl", equalTo(googlePic))
-                .body("user.primaryRole", equalTo("VETERINARIAN"))
-                .extract()
-                .path("token");
+        AuthResponse vetAuth = authService.loginWithOidc(new OidcLoginRequest(
+                "GOOGLE", vetEmail, "Dra. Gmail Vet", vetSub, "VETERINARIAN", googlePic
+        ));
+        assertEquals(googlePic, vetAuth.user().photoUrl());
+        assertEquals("VETERINARIAN", vetAuth.user().primaryRole());
+        String vetToken = vetAuth.token();
 
         // SVG malicioso no perfil do veterinário é rejeitado (400)
         given()

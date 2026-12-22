@@ -1,14 +1,21 @@
 package br.com.buscavet.application.service;
 
+import br.com.buscavet.domain.model.VerifiedSession;
+import br.com.buscavet.domain.repository.RevokedSessionRepository;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Optional;
+import java.util.UUID;
 
 @ApplicationScoped
 public class SessionTokenService {
@@ -16,47 +23,101 @@ public class SessionTokenService {
 
     private final byte[] secretBytes;
     private final long ttlSeconds;
+    private final RevokedSessionRepository revokedSessionRepository;
+    private volatile Clock clock = Clock.systemUTC();
 
+    @Inject
     public SessionTokenService(
             @ConfigProperty(name = "buscavet.auth.jwt-secret") String secret,
-            @ConfigProperty(name = "buscavet.auth.token-ttl-seconds", defaultValue = "86400") long ttlSeconds) {
+            @ConfigProperty(name = "buscavet.auth.token-ttl-seconds", defaultValue = "86400") long ttlSeconds,
+            RevokedSessionRepository revokedSessionRepository) {
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
         this.ttlSeconds = ttlSeconds;
+        this.revokedSessionRepository = revokedSessionRepository;
+    }
+
+    /**
+     * Test hook for deterministic expiration and revocation tests.
+     */
+    public void setClock(Clock clock) {
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     public String issueToken(Long accountId, String email) {
-        long expiresAt = Instant.now().getEpochSecond() + ttlSeconds;
-        String payload = accountId + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(email.getBytes(StandardCharsets.UTF_8)) + ":" + expiresAt;
+        long expiresAt = Instant.now(clock).getEpochSecond() + ttlSeconds;
+        String sessionId = UUID.randomUUID().toString();
+        String emailB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(email.getBytes(StandardCharsets.UTF_8));
+        String payload = accountId + ":" + emailB64 + ":" + expiresAt + ":" + sessionId;
         String payloadB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String signature = sign(payloadB64);
         return payloadB64 + "." + signature;
     }
 
-    public Long verifyAndExtractAccountId(String token) {
-        if (token == null || token.isBlank() || !token.contains(".")) {
-            return null;
+    public Optional<VerifiedSession> verify(String token) {
+        Optional<VerifiedSession> parsed = parseAndVerifySignature(token, true);
+        if (parsed.isEmpty()) {
+            return Optional.empty();
         }
-        String[] parts = token.split("\\.", 2);
+        VerifiedSession session = parsed.get();
+        if (revokedSessionRepository.isRevoked(session.sessionId())) {
+            return Optional.empty();
+        }
+        return Optional.of(session);
+    }
+
+    public Long verifyAndExtractAccountId(String token) {
+        return verify(token).map(VerifiedSession::accountId).orElse(null);
+    }
+
+    /**
+     * Revokes a single session on the server side without affecting other active sessions of the same user.
+     * Stores only the sessionId (UUID or SHA-256 hash for legacy tokens), never the raw token.
+     */
+    public boolean revokeToken(String token) {
+        Optional<VerifiedSession> parsed = parseAndVerifySignature(token, false);
+        if (parsed.isEmpty()) {
+            return false;
+        }
+        VerifiedSession session = parsed.get();
+        Instant now = Instant.now(clock);
+        revokedSessionRepository.revoke(session.sessionId(), session.accountId(), now, session.expiresAt());
+        revokedSessionRepository.deleteExpiredBefore(now);
+        return true;
+    }
+
+    private Optional<VerifiedSession> parseAndVerifySignature(String token, boolean enforceExpiration) {
+        if (token == null || token.isBlank() || !token.contains(".")) {
+            return Optional.empty();
+        }
+        String[] parts = token.trim().split("\\.", 2);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            return Optional.empty();
+        }
         String payloadB64 = parts[0];
         String signature = parts[1];
         String expectedSignature = sign(payloadB64);
         if (!MessageDigest.isEqual(signature.getBytes(StandardCharsets.UTF_8), expectedSignature.getBytes(StandardCharsets.UTF_8))) {
-            return null;
+            return Optional.empty();
         }
         try {
             String decoded = new String(Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
             String[] fields = decoded.split(":");
-            if (fields.length != 3) {
-                return null;
+            if (fields.length != 3 && fields.length != 4) {
+                return Optional.empty();
             }
             Long accountId = Long.parseLong(fields[0]);
-            long expiresAt = Long.parseLong(fields[2]);
-            if (Instant.now().getEpochSecond() > expiresAt) {
-                return null;
+            String email = new String(Base64.getUrlDecoder().decode(fields[1]), StandardCharsets.UTF_8);
+            long expiresAtEpoch = Long.parseLong(fields[2]);
+            Instant expiresAt = Instant.ofEpochSecond(expiresAtEpoch);
+            if (enforceExpiration && Instant.now(clock).getEpochSecond() > expiresAtEpoch) {
+                return Optional.empty();
             }
-            return accountId;
+            String sessionId = fields.length == 4 && !fields[3].isBlank()
+                    ? fields[3]
+                    : "legacy:" + sha256Hex(token.trim());
+            return Optional.of(new VerifiedSession(accountId, email, sessionId, expiresAt));
         } catch (Exception ex) {
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -68,6 +129,15 @@ public class SessionTokenService {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to sign session token", ex);
+        }
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to hash legacy session token", ex);
         }
     }
 }

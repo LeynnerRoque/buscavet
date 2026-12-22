@@ -7,10 +7,9 @@ import br.com.buscavet.application.dto.TutorDtos.PetResponse;
 import br.com.buscavet.application.dto.TutorDtos.PetUpsertRequest;
 import br.com.buscavet.application.dto.TutorDtos.TutorProfileResponse;
 import br.com.buscavet.application.dto.TutorDtos.UpdateTutorProfileRequest;
-import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.ServiceRequestLifecycleService;
 import br.com.buscavet.application.service.ServiceReviewService;
-import br.com.buscavet.application.service.SessionTokenService;
+import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.application.service.TutorService;
 import br.com.buscavet.domain.model.AccountRole;
 import jakarta.inject.Inject;
@@ -20,7 +19,6 @@ import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
-import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -39,21 +37,18 @@ import java.util.List;
 @Tag(name = "Área do Tutor", description = "Perfil do tutor e gerenciamento dos seus animais")
 public class TutorResource {
     private final TutorService tutorService;
-    private final SessionTokenService tokenService;
-    private final AuthService authService;
+    private final SessionAuthenticationService sessionAuth;
     private final ServiceRequestLifecycleService lifecycleService;
     private final ServiceReviewService reviewService;
 
     @Inject
     public TutorResource(
             TutorService tutorService,
-            SessionTokenService tokenService,
-            AuthService authService,
+            SessionAuthenticationService sessionAuth,
             ServiceRequestLifecycleService lifecycleService,
             ServiceReviewService reviewService) {
         this.tutorService = tutorService;
-        this.tokenService = tokenService;
-        this.authService = authService;
+        this.sessionAuth = sessionAuth;
         this.lifecycleService = lifecycleService;
         this.reviewService = reviewService;
     }
@@ -168,22 +163,10 @@ public class TutorResource {
     }
 
     private Long requireTutorAccountId(String authorization, String cookieToken) {
-        Long accountId = requireAccountId(authorization, cookieToken);
-        authService.requireRole(accountId, AccountRole.TUTOR);
-        return accountId;
+        return sessionAuth.requireAccountId(authorization, cookieToken, AccountRole.TUTOR);
     }
 
     private Long requireAccountId(String authorization, String cookieToken) {
-        String raw = null;
-        if (authorization != null && authorization.toLowerCase().startsWith("bearer ")) {
-            raw = authorization.substring(7).trim();
-        } else if (cookieToken != null && !cookieToken.isBlank()) {
-            raw = cookieToken.trim();
-        }
-        Long accountId = tokenService.verifyAndExtractAccountId(raw);
-        if (accountId == null) {
-            throw new NotAuthorizedException("Autenticação necessária");
-        }
-        return accountId;
+        return sessionAuth.requireAccountId(authorization, cookieToken);
     }
 }
