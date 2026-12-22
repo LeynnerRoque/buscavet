@@ -228,5 +228,42 @@ class SessionAuthBearerRevocationAndCorsTest {
                 .header("Access-Control-Allow-Origin", equalTo(allowedOrigin))
                 .header("Access-Control-Allow-Credentials", equalTo("true"))
                 .body("email", equalTo(email));
+
+        // 5. Simulação de deploy atrás do proxy HTTPS do Render (same-origin via X-Forwarded-Proto/Host):
+        // POST /api/auth/register com Origin HTTPS do Render deve ser aceito (200), nunca 403 CORS
+        String renderEmail = uniqueEmail("render-register");
+        given()
+                .contentType(ContentType.JSON)
+                .header("Origin", "https://buscavet-preview.onrender.com")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "buscavet-preview.onrender.com")
+                .body(Map.of(
+                        "fullName", "Tutor Render",
+                        "email", renderEmail,
+                        "password", "RenderPass!123",
+                        "role", "TUTOR",
+                        "privacyNoticeAccepted", true
+                ))
+                .when()
+                .post("/api/auth/register")
+                .then()
+                .statusCode(200)
+                .body("user.email", equalTo(renderEmail));
+
+        // 6. Origem externa maliciosa tentando POST /api/auth/register continua bloqueada com 403
+        given()
+                .contentType(ContentType.JSON)
+                .header("Origin", blockedOrigin)
+                .body(Map.of(
+                        "fullName", "Atacante CrossOrigin",
+                        "email", uniqueEmail("cors-evil"),
+                        "password", "EvilPass!123",
+                        "role", "TUTOR",
+                        "privacyNoticeAccepted", true
+                ))
+                .when()
+                .post("/api/auth/register")
+                .then()
+                .statusCode(403);
     }
 }
