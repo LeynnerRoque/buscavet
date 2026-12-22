@@ -1,5 +1,6 @@
 package br.com.buscavet.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
@@ -33,6 +34,23 @@ public final class AuthDtos {
         }
     }
 
+    /**
+     * Public REST payload for POST /api/auth/oidc/exchange.
+     * Deliberately accepts ONLY cryptographic proof (idToken) + flow metadata (provider, nonce, state, role).
+     * Any raw email/subject fields sent by a client are ignored and never trusted.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record OidcExchangeRequest(
+            @JsonProperty("provider") String provider,
+            @JsonProperty("idToken") String idToken,
+            @JsonProperty("nonce") String nonce,
+            @JsonProperty("state") String state,
+            @JsonProperty("role") String role
+    ) {}
+
+    /**
+     * Internal DTO used exclusively after cryptographic OIDC verification (JWKS or Quarkus OIDC web-app callback).
+     */
     public record OidcLoginRequest(
             @JsonProperty("provider") String provider,
             @JsonProperty("email") String email,

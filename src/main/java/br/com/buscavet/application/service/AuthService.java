@@ -4,12 +4,18 @@ import br.com.buscavet.application.dto.AuthDtos.AuthResponse;
 import br.com.buscavet.application.dto.AuthDtos.AuthUserResponse;
 import br.com.buscavet.application.dto.AuthDtos.EnableRoleRequest;
 import br.com.buscavet.application.dto.AuthDtos.LoginRequest;
+import br.com.buscavet.application.dto.AuthDtos.OidcExchangeRequest;
 import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
+import br.com.buscavet.application.exception.RateLimitExceededException;
 import br.com.buscavet.domain.model.AccountRole;
+import br.com.buscavet.domain.model.RateLimitDecision;
 import br.com.buscavet.domain.model.TutorProfile;
+import br.com.buscavet.domain.model.VerifiedOidcIdentity;
 import br.com.buscavet.domain.model.VetAccount;
 import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.port.LoginRateLimiter;
+import br.com.buscavet.domain.port.OidcIdTokenVerifier;
 import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.TutorProfileRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
@@ -42,6 +48,8 @@ public class AuthService {
     private final TutorProfileRepository tutorProfileRepository;
     private final PetRepository petRepository;
     private final SessionTokenService tokenService;
+    private final LoginRateLimiter loginRateLimiter;
+    private final OidcIdTokenVerifier oidcIdTokenVerifier;
 
     @Inject
     public AuthService(
@@ -49,12 +57,16 @@ public class AuthService {
             VetProfileRepository profileRepository,
             TutorProfileRepository tutorProfileRepository,
             PetRepository petRepository,
-            SessionTokenService tokenService) {
+            SessionTokenService tokenService,
+            LoginRateLimiter loginRateLimiter,
+            OidcIdTokenVerifier oidcIdTokenVerifier) {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
         this.tutorProfileRepository = tutorProfileRepository;
         this.petRepository = petRepository;
         this.tokenService = tokenService;
+        this.loginRateLimiter = loginRateLimiter;
+        this.oidcIdTokenVerifier = oidcIdTokenVerifier;
     }
 
     @Transactional
@@ -133,6 +145,11 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
+        return login(request, "unknown");
+    }
+
+    @Transactional
+    public AuthResponse login(LoginRequest request, String clientOrigin) {
         if (request == null || isBlank(request.email()) || isBlank(request.password())) {
             throw new BadRequestException("E-mail e senha são obrigatórios");
         }
@@ -141,14 +158,32 @@ public class AuthService {
             throw new BadRequestException("Selecione o tipo de conta (Tutor ou Veterinário) para entrar.");
         }
         String normalizedEmail = normalizeEmail(request.email());
-        VetAccount account = accountRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new NotAuthorizedException("E-mail ou senha inválidos.", Response.status(Response.Status.UNAUTHORIZED).build()));
 
-        if (account.passwordHash() == null || !BcryptUtil.matches(request.password().toCharArray(), account.passwordHash())) {
+        // Avalia rate limit antes de consultar a conta para evitar enumeração de usuários
+        RateLimitDecision preCheck = loginRateLimiter.checkAllowed(normalizedEmail, clientOrigin);
+        if (!preCheck.allowed()) {
+            throw new RateLimitExceededException(
+                    "Muitas tentativas de acesso. Aguarde antes de tentar novamente.",
+                    preCheck.retryAfterSeconds()
+            );
+        }
+
+        Optional<VetAccount> accountOpt = accountRepository.findByEmail(normalizedEmail);
+        if (accountOpt.isEmpty()
+                || accountOpt.get().passwordHash() == null
+                || !BcryptUtil.matches(request.password().toCharArray(), accountOpt.get().passwordHash())) {
+            RateLimitDecision postFailure = loginRateLimiter.recordFailure(normalizedEmail, clientOrigin);
+            if (!postFailure.allowed()) {
+                throw new RateLimitExceededException(
+                        "Muitas tentativas de acesso. Aguarde antes de tentar novamente.",
+                        postFailure.retryAfterSeconds()
+                );
+            }
             log.warn("AUTH_LOGIN_FAILED reason=invalid_credentials");
             throw new NotAuthorizedException("E-mail ou senha inválidos.", Response.status(Response.Status.UNAUTHORIZED).build());
         }
 
+        VetAccount account = accountOpt.get();
         if (!account.hasRole(requestedRole)) {
             log.warn("AUTH_LOGIN_FAILED accountId={} reason=role_mismatch requestedRole={} accountRoles={}",
                     account.id(), requestedRole.name(), account.roles());
@@ -158,9 +193,33 @@ public class AuthService {
             throw new ForbiddenException(message);
         }
 
+        loginRateLimiter.recordSuccess(normalizedEmail, clientOrigin);
         log.info("AUTH_LOGIN_SUCCESS accountId={} provider={} requestedRole={}",
                 account.id(), account.provider(), requestedRole.name());
         return buildAuthResponse(account);
+    }
+
+    /**
+     * Public OIDC exchange entry point: verifies cryptographic ID Token via JWKS before trusting any claim or issuing a session.
+     */
+    @Transactional
+    public AuthResponse exchangeOidcIdToken(OidcExchangeRequest request) {
+        if (request == null || isBlank(request.provider()) || isBlank(request.idToken())) {
+            throw new NotAuthorizedException("ID Token OIDC válido é obrigatório.", Response.status(Response.Status.UNAUTHORIZED).build());
+        }
+        VerifiedOidcIdentity verified = oidcIdTokenVerifier.verify(
+                request.provider(),
+                request.idToken(),
+                request.nonce()
+        );
+        return loginWithOidc(new OidcLoginRequest(
+                verified.provider(),
+                verified.email(),
+                verified.fullName(),
+                verified.subject(),
+                request.role(),
+                verified.pictureUrl()
+        ));
     }
 
     @Transactional
@@ -218,9 +277,10 @@ public class AuthService {
             Optional<VetAccount> existingByEmail = accountRepository.findByEmail(normalizedEmail);
             if (existingByEmail.isPresent()) {
                 VetAccount existing = existingByEmail.get();
-                boolean isSameOidcProviderAccount = provider.equalsIgnoreCase(existing.provider())
-                        && existing.passwordHash() == null;
-                if (!isSameOidcProviderAccount) {
+                boolean isLegacySameProvider = provider.equalsIgnoreCase(existing.provider())
+                        && existing.passwordHash() == null
+                        && (isBlank(existing.providerSubject()) || existing.providerSubject().equalsIgnoreCase(normalizedEmail));
+                if (!isLegacySameProvider) {
                     log.warn("AUTH_OIDC_CONFLICT accountId={} provider={} existingProvider={} hasSubject={} reason=email_already_registered_with_different_identity",
                             existing.id(), provider, existing.provider(), !isBlank(existing.providerSubject()));
                     throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
