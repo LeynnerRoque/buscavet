@@ -15,6 +15,7 @@ import br.com.buscavet.domain.model.AccountRole;
 import br.com.buscavet.domain.model.DaySchedule;
 import br.com.buscavet.domain.model.NotificationType;
 import br.com.buscavet.domain.model.Pet;
+import br.com.buscavet.domain.model.ReputationSummary;
 import br.com.buscavet.domain.model.ServiceModality;
 import br.com.buscavet.domain.model.ServiceRequestEvent;
 import br.com.buscavet.domain.model.ServiceRequestItem;
@@ -784,6 +785,16 @@ public class ServiceRequestLifecycleService {
                 ? tutorProfile.photoUrl()
                 : (tutorAccount != null ? tutorAccount.photoUrl() : null);
 
+        Long resolvedVetAccountId = req.vetAccountId() != null
+                ? req.vetAccountId()
+                : (vetProfile != null ? vetProfile.accountId() : null);
+        ReputationSummary vetRep = resolvedVetAccountId != null
+                ? reviewService.computeReputation(resolvedVetAccountId, AccountRole.VETERINARIAN)
+                : ReputationSummary.empty();
+        ReputationSummary tutorRep = req.tutorAccountId() != null
+                ? reviewService.computeReputation(req.tutorAccountId(), AccountRole.TUTOR)
+                : ReputationSummary.empty();
+
         return new CareRequestSummary(
                 req.id(),
                 req.vetProfileId(),
@@ -791,11 +802,15 @@ public class ServiceRequestLifecycleService {
                 vetProfile != null ? vetProfile.crmv() : "",
                 vetProfile != null ? vetProfile.cidade() : "",
                 vetProfile != null ? vetProfile.photoUrl() : null,
+                vetRep.averageRating(),
+                vetRep.reviewCount(),
                 vetProfile != null ? vetProfile.latitude() : null,
                 vetProfile != null ? vetProfile.longitude() : null,
                 req.tutorAccountId(),
                 req.tutorName(),
                 tutorPhoto,
+                tutorRep.averageRating(),
+                tutorRep.reviewCount(),
                 req.petId(),
                 req.petName(),
                 req.petSpecies(),

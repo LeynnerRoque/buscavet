@@ -38,9 +38,9 @@
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
-    <link rel="stylesheet" href="/css/styles.css?v=20261218-redesign">
+    <link rel="stylesheet" href="/css/styles.css?v=20261222-chat1">
     <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
-    <script type="module" src="/js/vet-home.js?v=20261218-home4"></script>
+    <script type="module" src="/js/vet-home.js?v=20261222-chat1"></script>
 </head>
 
 <body>
@@ -91,7 +91,10 @@
             <div class="vet-identity-row">
                 <div class="tutor-header-avatar vet-compact-avatar" id="vet-header-avatar" aria-hidden="true"></div>
                 <div class="vet-identity-text">
-                    <p class="eyebrow" id="vet-welcome-greeting" data-i18n="vetHome.eyebrow">PAINEL PROFISSIONAL</p>
+                    <div class="bv-name-with-rating">
+                        <p class="eyebrow" id="vet-welcome-greeting" data-i18n="vetHome.eyebrow">PAINEL PROFISSIONAL</p>
+                        <span id="vet-header-rating"></span>
+                    </div>
                     <h1 class="vet-page-title" data-i18n="vetHome.pageTitle">Painel do Veterinário</h1>
                     <p class="map-caption vet-page-subtitle" data-i18n="vetHome.subtitle">Gerencie chamados, agenda,
                         deslocamentos, conversas e seu perfil de atendimento.</p>

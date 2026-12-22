@@ -1,9 +1,10 @@
 import { FocusTrap } from "./FocusTrap.js";
 import { MapConfig } from "../config/MapConfig.js";
-import { createStarDisplay, createStarRatingInput, getRatingScaleMeta } from "./StarRatingComponent.js";
+import { createIcon } from "./Icons.js";
+import { createStarDisplay, createStarRatingInput, createInlineRatingBadge, getRatingScaleMeta } from "./StarRatingComponent.js";
 
 export class AppointmentDetailDrawerView {
-    constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen }) {
+    constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen, onOpenChat }) {
         this.drawer = drawer;
         this.backdrop = backdrop;
         this.contentEl = contentEl;
@@ -14,15 +15,14 @@ export class AppointmentDetailDrawerView {
         this.viewerRole = viewerRole; // "TUTOR" | "VETERINARIAN"
         this.onUpdated = onUpdated;
         this.onBeforeOpen = onBeforeOpen;
+        this.onOpenChat = onOpenChat;
 
         this.requestId = null;
         this.detail = null;
-        this.messages = [];
-        this.canSendChat = false;
-        this.lastMessageId = null;
         this.pollTimer = null;
         this.travelMap = null;
         this.travelMarkers = [];
+        this.routeAbortController = null;
         this.feedbackText = "";
         this.feedbackSuccess = false;
 
@@ -43,8 +43,6 @@ export class AppointmentDetailDrawerView {
         if (!this.drawer || !requestId) return;
         this.onBeforeOpen?.();
         this.requestId = requestId;
-        this.messages = [];
-        this.lastMessageId = null;
         this.feedbackText = "";
         this.destroyTravelMap();
 
@@ -85,6 +83,10 @@ export class AppointmentDetailDrawerView {
     }
 
     destroyTravelMap() {
+        if (this.routeAbortController) {
+            this.routeAbortController.abort();
+            this.routeAbortController = null;
+        }
         this.travelMarkers.forEach((m) => m.remove());
         this.travelMarkers = [];
         if (this.travelMap) {
@@ -106,15 +108,6 @@ export class AppointmentDetailDrawerView {
         if (!this.requestId) return;
         try {
             this.detail = await this.api.getRequestDetail(this.requestId);
-            if (this.detail?.request?.canChat) {
-                const msgPage = await this.api.listMessages(this.requestId, { limit: 100 });
-                this.messages = Array.isArray(msgPage?.messages) ? msgPage.messages : [];
-                this.canSendChat = Boolean(msgPage?.canSend);
-                this.lastMessageId = this.messages.length ? this.messages[this.messages.length - 1].id : null;
-                if (msgPage?.unreadCount > 0) {
-                    await this.api.markMessagesRead(this.requestId).catch(() => {});
-                }
-            }
             this.render();
         } catch (err) {
             this.contentEl?.replaceChildren();
@@ -129,33 +122,23 @@ export class AppointmentDetailDrawerView {
         if (!this.requestId) return;
         try {
             const freshDetail = await this.api.getRequestDetail(this.requestId);
-            const prevStatus = this.detail?.request?.status;
-            const prevTravelTs = this.detail?.travel?.lastUpdatedAt;
+            const prevReq = this.detail?.request;
+            const prevTravel = this.detail?.travel;
             const prevReviewCount = this.detail?.reviews?.length ?? 0;
+
+            const changed = prevReq?.status !== freshDetail?.request?.status
+                || prevReq?.unreadMessages !== freshDetail?.request?.unreadMessages
+                || prevTravel?.status !== freshDetail?.travel?.status
+                || prevTravel?.lastUpdatedAt !== freshDetail?.travel?.lastUpdatedAt
+                || prevTravel?.estimatedDurationMinutes !== freshDetail?.travel?.estimatedDurationMinutes
+                || prevTravel?.currentLat !== freshDetail?.travel?.currentLat
+                || prevTravel?.currentLng !== freshDetail?.travel?.currentLng
+                || prevReviewCount !== (freshDetail?.reviews?.length ?? 0);
+
             this.detail = freshDetail;
-
-            let newChatArrived = false;
-            if (freshDetail?.request?.canChat) {
-                const page = await this.api.listMessages(this.requestId, { afterId: this.lastMessageId, limit: 50 });
-                this.canSendChat = Boolean(page?.canSend);
-                if (Array.isArray(page?.messages) && page.messages.length > 0) {
-                    const existingIds = new Set(this.messages.map((m) => m.id));
-                    page.messages.forEach((m) => {
-                        if (!existingIds.has(m.id)) this.messages.push(m);
-                    });
-                    this.lastMessageId = this.messages[this.messages.length - 1].id;
-                    newChatArrived = true;
-                    await this.api.markMessagesRead(this.requestId).catch(() => {});
-                }
-            }
-
-            if (prevStatus !== freshDetail?.request?.status
-                || prevTravelTs !== freshDetail?.travel?.lastUpdatedAt
-                || prevReviewCount !== (freshDetail?.reviews?.length ?? 0)) {
+            if (changed) {
                 this.render();
                 this.onUpdated?.();
-            } else if (newChatArrived) {
-                this.renderChatListOnly();
             }
         } catch {
             // Transient network error: wait for next poll
@@ -169,6 +152,16 @@ export class AppointmentDetailDrawerView {
     formatDate(iso) {
         if (!iso) return "—";
         return this.i18n ? this.i18n.formatDateTime(iso) : new Date(iso).toLocaleString();
+    }
+
+    formatTimeOnly(iso) {
+        if (!iso) return "";
+        try {
+            const locale = this.i18n?.getLanguage?.() || "pt-BR";
+            return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+        } catch {
+            return "";
+        }
     }
 
     render() {
@@ -195,23 +188,33 @@ export class AppointmentDetailDrawerView {
 
         const participantRow = document.createElement("div");
         participantRow.className = "care-participant-row";
-        const counterpartName = this.viewerRole === "TUTOR" ? req.vetName : req.tutorName;
-        const counterpartPhoto = this.viewerRole === "TUTOR" ? req.vetPhotoUrl : req.tutorPhotoUrl;
+        const isTutorViewer = this.viewerRole === "TUTOR";
+        const counterpartName = isTutorViewer ? req.vetName : req.tutorName;
+        const counterpartPhoto = isTutorViewer ? req.vetPhotoUrl : req.tutorPhotoUrl;
+        const counterpartAvg = isTutorViewer ? req.vetAverageRating : req.tutorAverageRating;
+        const counterpartCount = isTutorViewer ? req.vetReviewCount : req.tutorReviewCount;
+
         if (counterpartPhoto) {
             const img = document.createElement("img");
             img.src = counterpartPhoto;
-            img.alt = counterpartName;
+            img.alt = counterpartName || "";
             img.className = "wizard-pet-thumb";
             participantRow.append(img);
         }
         const pInfo = document.createElement("div");
+        const pTitleRow = document.createElement("div");
+        pTitleRow.className = "bv-name-with-rating";
         const pTitle = document.createElement("strong");
         pTitle.textContent = counterpartName || "—";
+        pTitleRow.append(pTitle);
+        const ratingBadge = createInlineRatingBadge(counterpartAvg, counterpartCount, { i18n: this.i18n, size: 13 });
+        if (ratingBadge) pTitleRow.append(ratingBadge);
+
         const pSub = document.createElement("p");
         pSub.className = "map-caption";
         const modalityLabel = req.modality === "HOME_VISIT" ? this.t("care.modalityHome") : this.t("care.modalityClinic");
         pSub.textContent = `${this.t("care.petLabel")}: ${req.petName} · ${modalityLabel}`;
-        pInfo.append(pTitle, pSub);
+        pInfo.append(pTitleRow, pSub);
         participantRow.append(pInfo);
         header.append(topRow, participantRow);
 
@@ -257,14 +260,33 @@ export class AppointmentDetailDrawerView {
         const actionsSection = this.buildActionsSection(req);
         if (actionsSection) this.contentEl.append(actionsSection);
 
-        // Travel section (HOME_VISIT only when accepted/in-progress/arrived)
+        // Travel section (HOME_VISIT only when travel session exists)
         if (req.modality === "HOME_VISIT" && travel) {
             this.contentEl.append(this.buildTravelSection(req, travel));
         }
 
-        // Chat section
-        if (req.canChat) {
-            this.contentEl.append(this.buildChatSection(req));
+        // Chat shortcut button -> opens FloatingChatBubbleView in the corner
+        if (req.canChat && this.onOpenChat) {
+            const chatLaunchBox = document.createElement("section");
+            chatLaunchBox.className = "care-section-box care-chat-launcher-box";
+            const chatLaunchBtn = document.createElement("button");
+            chatLaunchBtn.type = "button";
+            chatLaunchBtn.className = "text-button vet-icon-btn care-chat-launcher-btn";
+            chatLaunchBtn.append(
+                createIcon("message", { size: 16 }),
+                document.createTextNode(this.t("chat.openFloatingButton"))
+            );
+            if (req.unreadMessages > 0) {
+                const unreadPill = document.createElement("span");
+                unreadPill.className = "filter-count-badge";
+                unreadPill.textContent = String(req.unreadMessages);
+                chatLaunchBtn.append(unreadPill);
+            }
+            chatLaunchBtn.addEventListener("click", () => {
+                this.onOpenChat(req);
+            });
+            chatLaunchBox.append(chatLaunchBtn);
+            this.contentEl.append(chatLaunchBox);
         }
 
         // Reviews section
@@ -307,8 +329,8 @@ export class AppointmentDetailDrawerView {
             if (req.status === "PENDING") {
                 const acceptBtn = document.createElement("button");
                 acceptBtn.type = "button";
-                acceptBtn.className = "submit-button";
-                acceptBtn.textContent = this.t("care.actionAccept");
+                acceptBtn.className = "submit-button vet-icon-btn";
+                acceptBtn.append(createIcon("check", { size: 15 }), document.createTextNode(this.t("care.actionAccept")));
                 acceptBtn.addEventListener("click", () => runAction(
                     () => this.api.acceptRequest(req.id, {}),
                     "care.acceptedSuccess"
@@ -316,8 +338,8 @@ export class AppointmentDetailDrawerView {
 
                 const rejectBtn = document.createElement("button");
                 rejectBtn.type = "button";
-                rejectBtn.className = "danger-button";
-                rejectBtn.textContent = this.t("care.actionReject");
+                rejectBtn.className = "danger-button vet-icon-btn";
+                rejectBtn.append(createIcon("x", { size: 15 }), document.createTextNode(this.t("care.actionReject")));
                 rejectBtn.addEventListener("click", () => {
                     const reason = window.prompt(this.t("care.rejectReasonPrompt")) || "";
                     runAction(() => this.api.rejectRequest(req.id, reason), "care.rejectedSuccess");
@@ -354,8 +376,8 @@ export class AppointmentDetailDrawerView {
             } else if (req.status === "IN_PROGRESS") {
                 const completeBtn = document.createElement("button");
                 completeBtn.type = "button";
-                completeBtn.className = "submit-button";
-                completeBtn.textContent = this.t("care.actionCompleteCare");
+                completeBtn.className = "submit-button vet-icon-btn";
+                completeBtn.append(createIcon("check", { size: 15 }), document.createTextNode(this.t("care.actionCompleteCare")));
                 completeBtn.addEventListener("click", () => {
                     const note = window.prompt(this.t("care.completeNotePrompt")) || "";
                     runAction(() => this.api.completeCare(req.id, { note }), "care.completedSuccess");
@@ -381,20 +403,81 @@ export class AppointmentDetailDrawerView {
         return box;
     }
 
+    resolveTravelCoordinates(req, travel) {
+        const hasLive = travel.sharingActive && Number.isFinite(travel.currentLat) && Number.isFinite(travel.currentLng);
+        const hasOrigin = Number.isFinite(travel.originLat) && Number.isFinite(travel.originLng);
+        const hasVetCoords = Number.isFinite(req.vetLatitude) && Number.isFinite(req.vetLongitude);
+
+        const startLat = hasLive ? travel.currentLat : (hasOrigin ? travel.originLat : (hasVetCoords ? req.vetLatitude : null));
+        const startLng = hasLive ? travel.currentLng : (hasOrigin ? travel.originLng : (hasVetCoords ? req.vetLongitude : null));
+
+        const destLat = Number.isFinite(travel.destinationLat) ? travel.destinationLat : (Number.isFinite(req.serviceLatitude) ? req.serviceLatitude : null);
+        const destLng = Number.isFinite(travel.destinationLng) ? travel.destinationLng : (Number.isFinite(req.serviceLongitude) ? req.serviceLongitude : null);
+
+        return { startLat, startLng, destLat, destLng, hasLive };
+    }
+
     buildTravelSection(req, travel) {
         const box = document.createElement("section");
-        box.className = "care-section-box";
-        const title = document.createElement("h3");
-        title.textContent = this.t("travel.sectionTitle");
-        box.append(title);
+        box.className = "care-section-box care-travel-section";
 
-        const statusLine = document.createElement("p");
-        statusLine.className = "map-caption";
-        const distPart = Number.isFinite(travel.estimatedDistanceKm) ? `${travel.estimatedDistanceKm.toFixed(1)} km` : "—";
-        const etaPart = Number.isFinite(travel.estimatedDurationMinutes) ? `${travel.estimatedDurationMinutes} min` : "—";
-        const approxTag = travel.approximate ? ` (${this.t("travel.approximateTag")})` : "";
-        statusLine.textContent = `${this.t(`travel.status.${travel.status}`)} · ${distPart} · ETA ${etaPart}${approxTag}`;
-        box.append(statusLine);
+        const headRow = document.createElement("div");
+        headRow.className = "travel-section-head";
+        const title = document.createElement("h3");
+        title.className = "travel-section-title";
+        title.append(createIcon("route", { size: 17 }), document.createTextNode(this.t("travel.sectionTitle")));
+
+        const statusPill = document.createElement("span");
+        statusPill.className = `travel-status-pill is-${String(travel.status || "NOT_STARTED").toLowerCase()}`;
+        statusPill.textContent = this.t(`travel.status.${travel.status}`);
+        headRow.append(title, statusPill);
+        box.append(headRow);
+
+        // Structured ETA + Arrival Clock + Distance cards
+        const strip = document.createElement("div");
+        strip.className = "travel-eta-strip";
+
+        const makeStat = (iconName, labelText, valueText, subText = "", id = "") => {
+            const stat = document.createElement("div");
+            stat.className = "travel-eta-stat";
+            const head = document.createElement("span");
+            head.className = "travel-eta-label";
+            head.append(createIcon(iconName, { size: 14 }), document.createTextNode(labelText));
+            const val = document.createElement("strong");
+            val.className = "travel-eta-value";
+            if (id) val.id = id;
+            val.textContent = valueText;
+            stat.append(head, val);
+            if (subText) {
+                const sub = document.createElement("span");
+                sub.className = "travel-eta-sub";
+                if (id) sub.id = `${id}-sub`;
+                sub.textContent = subText;
+                stat.append(sub);
+            }
+            return stat;
+        };
+
+        const etaMins = Number.isFinite(travel.estimatedDurationMinutes) ? Math.round(travel.estimatedDurationMinutes) : null;
+        const etaIso = travel.etaAt || (etaMins != null ? new Date(Date.now() + etaMins * 60000).toISOString() : null);
+        const arrivalClock = etaIso ? this.formatTimeOnly(etaIso) : "";
+        const etaValueText = travel.status === "ARRIVED"
+            ? this.t("travel.arrivedShort")
+            : (etaMins != null ? `${etaMins} min` : "—");
+        const etaSubText = travel.status === "ARRIVED"
+            ? (travel.arrivedAt ? this.formatTimeOnly(travel.arrivedAt) : "")
+            : (arrivalClock ? this.t("travel.etaClockLabel", { time: arrivalClock }) : (travel.approximate ? this.t("travel.approximateTag") : ""));
+
+        const distValueText = Number.isFinite(travel.estimatedDistanceKm)
+            ? `${travel.estimatedDistanceKm.toFixed(1).replace(".", ",")} km`
+            : "—";
+        const distSubText = travel.approximate ? this.t("travel.approximateTag") : this.t("travel.routeEstimatedLabel");
+
+        strip.append(
+            makeStat("clock", this.t("travel.etaLabel"), etaValueText, etaSubText, "travel-eta-duration"),
+            makeStat("navigation", this.t("travel.distanceLabel"), distValueText, distSubText, "travel-eta-distance")
+        );
+        box.append(strip);
 
         if (travel.lastUpdatedAt) {
             const updatedLine = document.createElement("p");
@@ -403,12 +486,36 @@ export class AppointmentDetailDrawerView {
             box.append(updatedLine);
         }
 
-        // Mini MapLibre container if destination or live coords exist
-        if (Number.isFinite(travel.destinationLat) && Number.isFinite(travel.destinationLng)) {
+        const coords = this.resolveTravelCoordinates(req, travel);
+        if (Number.isFinite(coords.destLat) && Number.isFinite(coords.destLng)) {
             const mapHolder = document.createElement("div");
             mapHolder.id = "care-travel-mini-map";
             mapHolder.className = "care-travel-mini-map";
             box.append(mapHolder);
+
+            // Compact visual legend for the route
+            const legend = document.createElement("div");
+            legend.className = "travel-map-legend";
+            const vetLeg = document.createElement("span");
+            vetLeg.className = "travel-legend-item";
+            const vetDot = document.createElement("span");
+            vetDot.className = `travel-legend-dot is-vet${coords.hasLive ? " is-live" : ""}`;
+            vetLeg.append(vetDot, document.createTextNode(coords.hasLive ? this.t("travel.legendVetLive") : this.t("travel.legendVetOrigin")));
+
+            const destLeg = document.createElement("span");
+            destLeg.className = "travel-legend-item";
+            const destDot = document.createElement("span");
+            destDot.className = "travel-legend-dot is-dest";
+            destLeg.append(destDot, document.createTextNode(this.t("travel.legendDestination")));
+
+            const lineLeg = document.createElement("span");
+            lineLeg.className = "travel-legend-item";
+            const lineSwatch = document.createElement("span");
+            lineSwatch.className = "travel-legend-line";
+            lineLeg.append(lineSwatch, document.createTextNode(this.t("travel.legendRoute")));
+
+            legend.append(vetLeg, destLeg, lineLeg);
+            box.append(legend);
         }
 
         if (this.viewerRole === "VETERINARIAN" && ["ACCEPTED", "SCHEDULED", "IN_PROGRESS"].includes(req.status)) {
@@ -432,8 +539,8 @@ export class AppointmentDetailDrawerView {
             if (travel.status === "NOT_STARTED" || travel.status === "ENDED") {
                 const startBtn = document.createElement("button");
                 startBtn.type = "button";
-                startBtn.className = "submit-button";
-                startBtn.textContent = this.t("travel.startWithGps");
+                startBtn.className = "submit-button vet-icon-btn";
+                startBtn.append(createIcon("navigation", { size: 15 }), document.createTextNode(this.t("travel.startWithGps")));
                 startBtn.addEventListener("click", () => {
                     if (navigator.geolocation) {
                         navigator.geolocation.getCurrentPosition(
@@ -461,8 +568,8 @@ export class AppointmentDetailDrawerView {
             if (travel.status === "EN_ROUTE") {
                 const updatePosBtn = document.createElement("button");
                 updatePosBtn.type = "button";
-                updatePosBtn.className = "text-button";
-                updatePosBtn.textContent = this.t("travel.updateGps");
+                updatePosBtn.className = "text-button vet-icon-btn";
+                updatePosBtn.append(createIcon("crosshair", { size: 15 }), document.createTextNode(this.t("travel.updateGps")));
                 updatePosBtn.addEventListener("click", () => {
                     if (!navigator.geolocation) return;
                     navigator.geolocation.getCurrentPosition(
@@ -477,8 +584,8 @@ export class AppointmentDetailDrawerView {
 
                 const etaBtn = document.createElement("button");
                 etaBtn.type = "button";
-                etaBtn.className = "text-button";
-                etaBtn.textContent = this.t("travel.updateEta");
+                etaBtn.className = "text-button vet-icon-btn";
+                etaBtn.append(createIcon("clock", { size: 15 }), document.createTextNode(this.t("travel.updateEta")));
                 etaBtn.addEventListener("click", () => {
                     const minsRaw = window.prompt(this.t("travel.etaPrompt"), String(travel.estimatedDurationMinutes || 15));
                     const mins = Number(minsRaw);
@@ -489,8 +596,8 @@ export class AppointmentDetailDrawerView {
 
                 const arrivedBtn = document.createElement("button");
                 arrivedBtn.type = "button";
-                arrivedBtn.className = "submit-button";
-                arrivedBtn.textContent = this.t("travel.markArrived");
+                arrivedBtn.className = "submit-button vet-icon-btn";
+                arrivedBtn.append(createIcon("check", { size: 15 }), document.createTextNode(this.t("travel.markArrived")));
                 arrivedBtn.addEventListener("click", () => runTravel(
                     () => this.api.markArrived(req.id),
                     "travel.arrivedSuccess"
@@ -498,8 +605,8 @@ export class AppointmentDetailDrawerView {
 
                 const stopBtn = document.createElement("button");
                 stopBtn.type = "button";
-                stopBtn.className = "danger-button";
-                stopBtn.textContent = this.t("travel.stopSharing");
+                stopBtn.className = "danger-button vet-icon-btn";
+                stopBtn.append(createIcon("x", { size: 15 }), document.createTextNode(this.t("travel.stopSharing")));
                 stopBtn.addEventListener("click", () => runTravel(
                     () => this.api.stopTravelSharing(req.id),
                     "travel.stoppedSuccess"
@@ -518,128 +625,198 @@ export class AppointmentDetailDrawerView {
         return box;
     }
 
+    createTravelPinElement(kind, title, isLive = false) {
+        const pin = document.createElement("div");
+        pin.className = `travel-map-pin is-${kind}${isLive ? " is-live" : ""}`;
+        pin.title = title;
+        pin.setAttribute("aria-label", title);
+        pin.append(createIcon(kind === "vet" ? "stethoscope" : "home", { size: 15 }));
+        return pin;
+    }
+
+    applyMiniMapTheme(map) {
+        const resolved = this.preferences?.getResolvedTheme?.() || "light";
+        const palette = MapConfig.palettes?.[resolved] || MapConfig.palette;
+        try {
+            const layers = map.getStyle()?.layers || [];
+            layers.forEach((layer) => {
+                if (layer.id.startsWith("care-travel-")) return;
+                if (layer.type === "background") {
+                    map.setPaintProperty(layer.id, "background-color", palette.background);
+                } else if (layer.type === "fill" && /water/i.test(layer.id)) {
+                    map.setPaintProperty(layer.id, "fill-color", palette.water);
+                } else if (layer.type === "fill" && /park|green|grass/i.test(layer.id)) {
+                    map.setPaintProperty(layer.id, "fill-color", palette.park);
+                } else if (layer.type === "fill" && /building/i.test(layer.id)) {
+                    map.setPaintProperty(layer.id, "fill-color", palette.buildingFlat);
+                } else if (layer.type === "line" && /road|highway|street|motorway|trunk|primary|secondary/i.test(layer.id)) {
+                    const isCasing = /casing/i.test(layer.id);
+                    map.setPaintProperty(layer.id, "line-color", isCasing ? palette.roadCasing : palette.roadInner);
+                } else if (layer.type === "symbol" && layer.layout?.["text-field"]) {
+                    map.setPaintProperty(layer.id, "text-color", palette.labelText);
+                    map.setPaintProperty(layer.id, "text-halo-color", palette.labelHalo);
+                }
+            });
+        } catch {
+            // Keep default vector palette if any layer property is unsupported
+        }
+    }
+
     initTravelMiniMap(req, travel) {
         const el = this.contentEl?.querySelector("#care-travel-mini-map");
         if (!el || typeof maplibregl === "undefined") return;
-        const centerLat = Number.isFinite(travel.currentLat) ? travel.currentLat : travel.destinationLat;
-        const centerLng = Number.isFinite(travel.currentLng) ? travel.currentLng : travel.destinationLng;
-        if (!Number.isFinite(centerLat) || !Number.isFinite(centerLng)) return;
+
+        const { startLat, startLng, destLat, destLng, hasLive } = this.resolveTravelCoordinates(req, travel);
+        if (!Number.isFinite(destLat) || !Number.isFinite(destLng)) return;
+
+        const hasStart = Number.isFinite(startLat) && Number.isFinite(startLng);
+        const centerLat = hasStart ? (startLat + destLat) / 2 : destLat;
+        const centerLng = hasStart ? (startLng + destLng) / 2 : destLng;
 
         try {
-            this.travelMap = new maplibregl.Map({
+            const map = new maplibregl.Map({
                 container: el,
                 style: MapConfig.vectorStyleUrl,
                 center: [centerLng, centerLat],
-                zoom: 13.5,
+                zoom: 13,
                 attributionControl: false
             });
-            const destMarker = new maplibregl.Marker({ color: "#1d7b62" })
-                .setLngLat([travel.destinationLng, travel.destinationLat])
-                .addTo(this.travelMap);
+            this.travelMap = map;
+
+            const destEl = this.createTravelPinElement("dest", this.t("travel.legendDestination"), false);
+            const destMarker = new maplibregl.Marker({ element: destEl, anchor: "center" })
+                .setLngLat([destLng, destLat])
+                .addTo(map);
             this.travelMarkers.push(destMarker);
 
-            if (travel.sharingActive && Number.isFinite(travel.currentLat) && Number.isFinite(travel.currentLng)) {
-                const vetEl = document.createElement("div");
-                vetEl.className = "user-pin";
-                const vetMarker = new maplibregl.Marker({ element: vetEl })
-                    .setLngLat([travel.currentLng, travel.currentLat])
-                    .addTo(this.travelMap);
+            if (hasStart) {
+                const vetEl = this.createTravelPinElement(
+                    "vet",
+                    hasLive ? this.t("travel.legendVetLive") : this.t("travel.legendVetOrigin"),
+                    hasLive
+                );
+                const vetMarker = new maplibregl.Marker({ element: vetEl, anchor: "center" })
+                    .setLngLat([startLng, startLat])
+                    .addTo(map);
                 this.travelMarkers.push(vetMarker);
             }
+
+            map.on("load", () => {
+                if (this.travelMap !== map) return;
+                this.applyMiniMapTheme(map);
+
+                if (!hasStart) return;
+
+                const fallbackCoords = [[startLng, startLat], [destLng, destLat]];
+                const geojson = {
+                    type: "Feature",
+                    geometry: { type: "LineString", coordinates: fallbackCoords }
+                };
+
+                map.addSource("care-travel-route", { type: "geojson", data: geojson });
+                map.addLayer({
+                    id: "care-travel-route-casing",
+                    type: "line",
+                    source: "care-travel-route",
+                    layout: { "line-join": "round", "line-cap": "round" },
+                    paint: {
+                        "line-color": "#ffffff",
+                        "line-width": 7,
+                        "line-opacity": 0.72
+                    }
+                });
+                map.addLayer({
+                    id: "care-travel-route-line",
+                    type: "line",
+                    source: "care-travel-route",
+                    layout: { "line-join": "round", "line-cap": "round" },
+                    paint: {
+                        "line-color": "#1d7b62",
+                        "line-width": 4,
+                        "line-opacity": 0.92,
+                        "line-dasharray": [2, 1.5]
+                    }
+                });
+
+                this.fitMapToCoords(map, fallbackCoords);
+                this.upgradeTravelRouteWithOsrm(map, { startLat, startLng, destLat, destLng }, travel);
+            });
         } catch {
             // MapLibre optional gracefully degrades
         }
     }
 
-    buildChatSection(req) {
-        const box = document.createElement("section");
-        box.className = "care-section-box";
-        const title = document.createElement("h3");
-        title.textContent = this.t("chat.sectionTitle");
-        box.append(title);
-
-        const list = document.createElement("div");
-        list.className = "care-chat-list";
-        list.id = "care-chat-list";
-        box.append(list);
-        this.populateChatList(list);
-
-        if (this.canSendChat) {
-            const form = document.createElement("form");
-            form.className = "care-chat-form";
-            const input = document.createElement("input");
-            input.type = "text";
-            input.maxLength = 1000;
-            input.required = true;
-            input.placeholder = this.t("chat.inputPlaceholder");
-            input.setAttribute("aria-label", this.t("chat.inputPlaceholder"));
-
-            const sendBtn = document.createElement("button");
-            sendBtn.type = "submit";
-            sendBtn.className = "submit-button";
-            sendBtn.textContent = this.t("chat.sendButton");
-
-            form.append(input, sendBtn);
-            form.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const text = input.value.trim();
-                if (!text) return;
-                sendBtn.disabled = true;
-                try {
-                    const msg = await this.api.sendMessage(req.id, text);
-                    input.value = "";
-                    this.messages.push(msg);
-                    this.lastMessageId = msg.id;
-                    this.renderChatListOnly();
-                } catch (err) {
-                    this.feedbackSuccess = false;
-                    this.feedbackText = err.message || this.t("chat.sendError");
-                    this.render();
-                } finally {
-                    sendBtn.disabled = false;
-                }
-            });
-            box.append(form);
-        } else {
-            const ro = document.createElement("p");
-            ro.className = "settings-hint";
-            ro.textContent = this.t("chat.readOnlyHint");
-            box.append(ro);
-        }
-        return box;
-    }
-
-    renderChatListOnly() {
-        const list = this.contentEl?.querySelector("#care-chat-list");
-        if (list) this.populateChatList(list);
-    }
-
-    populateChatList(list) {
-        list.replaceChildren();
-        if (this.messages.length === 0) {
-            const empty = document.createElement("p");
-            empty.className = "map-caption";
-            empty.textContent = this.t("chat.empty");
-            list.append(empty);
+    fitMapToCoords(map, coords) {
+        if (!Array.isArray(coords) || coords.length === 0) return;
+        let minLng = Infinity;
+        let maxLng = -Infinity;
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        coords.forEach(([lng, lat]) => {
+            if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+            if (lng < minLng) minLng = lng;
+            if (lng > maxLng) maxLng = lng;
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+        });
+        if (!Number.isFinite(minLng)) return;
+        if (Math.abs(maxLng - minLng) < 0.0004 && Math.abs(maxLat - minLat) < 0.0004) {
+            map.setCenter([(minLng + maxLng) / 2, (minLat + maxLat) / 2]);
+            map.setZoom(15);
             return;
         }
-        this.messages.forEach((m) => {
-            const bubble = document.createElement("div");
-            bubble.className = `care-chat-bubble${m.mine ? " is-mine" : ""}`;
-            const meta = document.createElement("div");
-            meta.className = "care-chat-meta";
-            const sender = document.createElement("strong");
-            sender.textContent = m.senderName;
-            const time = document.createElement("span");
-            time.textContent = this.formatDate(m.createdAt);
-            meta.append(sender, time);
+        map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 44, maxZoom: 15.5, duration: 0 });
+    }
 
-            const body = document.createElement("p");
-            body.textContent = m.content;
-            bubble.append(meta, body);
-            list.append(bubble);
-        });
-        list.scrollTop = list.scrollHeight;
+    async upgradeTravelRouteWithOsrm(map, { startLat, startLng, destLat, destLng }, travel) {
+        if (this.routeAbortController) this.routeAbortController.abort();
+        const controller = new AbortController();
+        this.routeAbortController = controller;
+        const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+
+        try {
+            const url = `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${destLng},${destLat}?overview=full&geometries=geojson`;
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) return;
+            const data = await res.json();
+            const route = data?.routes?.[0];
+            const routeCoords = route?.geometry?.coordinates;
+            if (!Array.isArray(routeCoords) || routeCoords.length < 2) return;
+            if (this.travelMap !== map || !map.getSource("care-travel-route")) return;
+
+            map.getSource("care-travel-route").setData({
+                type: "Feature",
+                geometry: route.geometry
+            });
+            if (map.getLayer("care-travel-route-line")) {
+                map.setPaintProperty("care-travel-route-line", "line-dasharray", [1, 0]);
+            }
+            this.fitMapToCoords(map, routeCoords);
+
+            // Refine displayed road distance & ETA when backend wasn't manually overridden
+            if (travel.status !== "ARRIVED" && travel.estimationMethod !== "MANUAL") {
+                const roadKm = Number(route.distance) / 1000;
+                const roadMins = Math.max(1, Math.round(Number(route.duration) / 60));
+                if (Number.isFinite(roadKm) && roadKm > 0) {
+                    const distEl = this.contentEl?.querySelector("#travel-eta-distance");
+                    const distSub = this.contentEl?.querySelector("#travel-eta-distance-sub");
+                    if (distEl) distEl.textContent = `${roadKm.toFixed(1).replace(".", ",")} km`;
+                    if (distSub) distSub.textContent = this.t("travel.routeRoadLabel");
+                }
+                if (Number.isFinite(roadMins)) {
+                    const durEl = this.contentEl?.querySelector("#travel-eta-duration");
+                    const durSub = this.contentEl?.querySelector("#travel-eta-duration-sub");
+                    if (durEl) durEl.textContent = `${roadMins} min`;
+                    const arrivalIso = new Date(Date.now() + roadMins * 60000).toISOString();
+                    const arrivalTime = this.formatTimeOnly(arrivalIso);
+                    if (durSub && arrivalTime) durSub.textContent = this.t("travel.etaClockLabel", { time: arrivalTime });
+                }
+            }
+        } catch {
+            // Keep clean dashed fallback trajectory silently
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
     }
 
     buildReviewSection(req, reviews) {

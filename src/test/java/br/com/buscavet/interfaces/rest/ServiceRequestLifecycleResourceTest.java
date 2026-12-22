@@ -354,6 +354,18 @@ class ServiceRequestLifecycleResourceTest {
                 .then()
                 .statusCode(403);
 
+        // Request detail reflects bilateral ratings (vet + tutor)
+        given()
+                .cookie("BUSCAVET_SESSION", tutorCookie)
+                .when()
+                .get("/api/service-requests/" + requestId)
+                .then()
+                .statusCode(200)
+                .body("request.vetAverageRating", equalTo(5.0f))
+                .body("request.vetReviewCount", equalTo(1))
+                .body("request.tutorAverageRating", equalTo(5.0f))
+                .body("request.tutorReviewCount", equalTo(1));
+
         // Public profile reflects updated averageRating and reviewCount
         given()
                 .when()

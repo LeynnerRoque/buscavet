@@ -4,7 +4,7 @@ import { TutorApiService } from "./services/TutorApiService.js";
 import { CareApiService } from "./services/CareApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261218-home4";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat1";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
@@ -16,8 +16,10 @@ import { PetManagerView } from "./ui/PetManagerView.js";
 import { TutorProfileFormView } from "./ui/TutorProfileFormView.js";
 import { ServiceRequestWizardView } from "./ui/ServiceRequestWizardView.js";
 import { AppointmentDetailDrawerView } from "./ui/AppointmentDetailDrawerView.js";
+import { FloatingChatBubbleView } from "./ui/FloatingChatBubbleView.js";
 import { NotificationBellView } from "./ui/NotificationBellView.js";
-import { createReputationSummaryCard } from "./ui/StarRatingComponent.js";
+import { createIcon } from "./ui/Icons.js";
+import { createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
 
@@ -75,7 +77,9 @@ let petManager;
 let tutorProfileForm;
 let careWizard;
 let careDetail;
+let floatingChat;
 let notificationBell;
+let currentTutorReputation = null;
 
 function closeOtherDrawers(except = null) {
     if (except !== leftMenu) leftMenu?.close({ restoreFocus: false });
@@ -209,9 +213,16 @@ function renderResultsList(state) {
 
         const top = document.createElement("div");
         top.className = "user-result-top";
+        const nameWrap = document.createElement("div");
+        nameWrap.className = "bv-name-with-rating";
         const nameEl = document.createElement("strong");
         nameEl.textContent = type === "establishment" ? (data.name || i18n.t("map.pinDefaultName")) : (data.nome || i18n.t("common.notInformed"));
-        top.append(nameEl);
+        nameWrap.append(nameEl);
+        if (type === "veterinarian" && data.isPortalProfile) {
+            const ratingBadge = createInlineRatingBadge(data.averageRating, data.reviewCount, { i18n, size: 13 });
+            if (ratingBadge) nameWrap.append(ratingBadge);
+        }
+        top.append(nameWrap);
 
         if (Number.isFinite(data.distanceKm)) {
             const distPill = document.createElement("span");
@@ -249,12 +260,6 @@ function renderResultsList(state) {
             b.className = "specialty";
             b.textContent = i18n.t("tutor.acceptsRequestBadge");
             badges.append(b);
-            if (data.reviewCount > 0) {
-                const r = document.createElement("span");
-                r.className = "specialty";
-                r.textContent = `★ ${Number(data.averageRating || 0).toFixed(1)} (${data.reviewCount})`;
-                badges.append(r);
-            }
         }
 
         card.append(top, sub);
@@ -567,6 +572,19 @@ function syncTutorHeader(profileData, petsCount) {
     if (petsCountBadge) {
         petsCountBadge.textContent = String(petsCount);
     }
+    syncTutorHeaderRating();
+}
+
+function syncTutorHeaderRating() {
+    const slot = document.querySelector("#tutor-header-rating");
+    if (!slot) return;
+    slot.replaceChildren();
+    const badge = createInlineRatingBadge(
+        currentTutorReputation?.averageRating,
+        currentTutorReputation?.reviewCount,
+        { i18n, size: 14 }
+    );
+    if (badge) slot.append(badge);
 }
 
 function activateTab(tabName) {
@@ -625,12 +643,22 @@ async function loadTutorCareRequests() {
 
                 const top = document.createElement("div");
                 top.className = "request-card-top";
+                const titleRow = document.createElement("div");
+                titleRow.className = "bv-name-with-rating";
                 const title = document.createElement("strong");
-                title.textContent = `${req.vetName} · ${req.specialty || req.reason}`;
+                title.textContent = req.vetName || i18n.t("care.vetLabel");
+                titleRow.append(title);
+                const vetRating = createInlineRatingBadge(req.vetAverageRating, req.vetReviewCount, { i18n, size: 13 });
+                if (vetRating) titleRow.append(vetRating);
+                const specTag = document.createElement("span");
+                specTag.className = "map-caption";
+                specTag.textContent = `· ${req.specialty || req.reason}`;
+                titleRow.append(specTag);
+
                 const st = document.createElement("span");
                 st.className = `request-status status-${String(req.status).toLowerCase()}`;
                 st.textContent = i18n.t(`care.status.${req.status}`);
-                top.append(title, st);
+                top.append(titleRow, st);
 
                 const sub = document.createElement("p");
                 sub.className = "map-caption";
@@ -650,18 +678,28 @@ async function loadTutorCareRequests() {
                 actions.className = "request-actions";
                 const openBtn = document.createElement("button");
                 openBtn.type = "button";
-                openBtn.className = "submit-button";
-                openBtn.textContent = req.unreadMessages > 0
-                    ? `${i18n.t("care.openDetail")} (${req.unreadMessages})`
-                    : i18n.t("care.openDetail");
+                openBtn.className = "submit-button vet-icon-btn";
+                openBtn.append(createIcon("clipboard", { size: 15 }), document.createTextNode(i18n.t("care.viewDetailsOnly")));
                 openBtn.addEventListener("click", (e) => careDetail.open(req.id, e.currentTarget));
                 actions.append(openBtn);
+
+                if (req.canChat) {
+                    const chatBtn = document.createElement("button");
+                    chatBtn.type = "button";
+                    chatBtn.className = "text-button vet-icon-btn";
+                    const chatLabel = req.unreadMessages > 0
+                        ? `${i18n.t("vetHome.openChat")} (${req.unreadMessages})`
+                        : i18n.t("vetHome.openChat");
+                    chatBtn.append(createIcon("message", { size: 15 }), document.createTextNode(chatLabel));
+                    chatBtn.addEventListener("click", () => floatingChat.openForRequest(req.id, req));
+                    actions.append(chatBtn);
+                }
 
                 if (req.status === "COMPLETED" && req.canReview && !req.viewerHasReviewed) {
                     const rateBtn = document.createElement("button");
                     rateBtn.type = "button";
-                    rateBtn.className = "text-button";
-                    rateBtn.textContent = i18n.t("reviews.rateNow");
+                    rateBtn.className = "text-button vet-icon-btn";
+                    rateBtn.append(createIcon("star", { size: 15 }), document.createTextNode(i18n.t("reviews.rateNow")));
                     rateBtn.addEventListener("click", (e) => careDetail.open(req.id, e.currentTarget));
                     actions.append(rateBtn);
                 }
@@ -671,6 +709,10 @@ async function loadTutorCareRequests() {
             });
         }
 
+        if (rep) {
+            currentTutorReputation = rep;
+            syncTutorHeaderRating();
+        }
         if (tutorReviewsSummaryEl && rep) {
             tutorReviewsSummaryEl.replaceChildren();
             const h3 = document.createElement("h3");
@@ -725,6 +767,7 @@ i18n.subscribe(() => {
     }
     profile.rerender();
     map.refreshTranslations();
+    floatingChat?.rerender();
 });
 
 settingsDrawer = new SettingsDrawerView({
@@ -827,6 +870,17 @@ careWizard = new ServiceRequestWizardView({
     }
 });
 
+floatingChat = new FloatingChatBubbleView({
+    api: careApi,
+    i18n,
+    viewerRole: "TUTOR",
+    onOpenDetail: (reqId) => {
+        activateTab("care");
+        careDetail.open(reqId);
+    },
+    onUnreadChanged: () => {}
+});
+
 careDetail = new AppointmentDetailDrawerView({
     drawer: document.querySelector("#care-detail-drawer"),
     backdrop: document.querySelector("#care-detail-backdrop"),
@@ -837,8 +891,10 @@ careDetail = new AppointmentDetailDrawerView({
     preferences,
     viewerRole: "TUTOR",
     onBeforeOpen: () => closeOtherDrawers(careDetail),
+    onOpenChat: (req) => floatingChat.openForRequest(req.id, req),
     onUpdated: () => {
         loadTutorCareRequests();
+        floatingChat.refreshConversations();
         notificationBell?.refresh();
     }
 });
@@ -960,6 +1016,7 @@ async function bootstrap() {
 
     locateAndLoad();
     loadTutorCareRequests();
+    floatingChat.startPolling(15000);
     notificationBell.startPolling(15000);
 }
 
