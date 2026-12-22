@@ -13,5 +13,6 @@ public interface UserNotificationRepository {
     Optional<UserNotification> findByIdAndRecipient(Long id, Long recipientAccountId);
     boolean existsRecentUnread(Long recipientAccountId, NotificationType type, Long referenceRequestId, Instant since);
     int markAllReadByRecipient(Long recipientAccountId, Instant readAt);
+    int markReadByRecipientAndTypeAndRequest(Long recipientAccountId, NotificationType type, Long referenceRequestId, Instant readAt);
     UserNotification save(UserNotification notification);
 }

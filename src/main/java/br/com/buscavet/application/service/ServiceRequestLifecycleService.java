@@ -720,33 +720,67 @@ public class ServiceRequestLifecycleService {
         int from = Math.min(safePage * safeSize, totalItems);
         int to = Math.min(from + safeSize, totalItems);
 
+        SummaryLookupCache cache = new SummaryLookupCache();
         List<CareRequestSummary> items = filtered.subList(from, to).stream()
-                .map(r -> toSummary(r, viewerAccountId, viewerRole))
+                .map(r -> toSummary(r, viewerAccountId, viewerRole, cache))
                 .toList();
 
         return new PagedCareRequestsResponse(items, safePage, safeSize, totalItems, totalPages, counters, estimatedEarnings);
     }
 
     private CareRequestDetailResponse buildDetailResponse(ServiceRequestItem req, Long viewerAccountId, AccountRole viewerRole) {
-        CareRequestSummary summary = toSummary(req, viewerAccountId, viewerRole);
+        SummaryLookupCache cache = new SummaryLookupCache();
+        CareRequestSummary summary = toSummary(req, viewerAccountId, viewerRole, cache);
         List<CareEventResponse> events = eventRepository.findEventsByRequestId(req.id()).stream()
                 .map(CareEventResponse::fromDomain)
                 .toList();
-        TravelSessionResponse travel = travelService.getTravelForParticipant(viewerAccountId, req.id()).orElse(null);
-        List<ReviewResponse> reviews = reviewService.listForRequest(req.id());
+        TravelSessionResponse travel = travelService.getTravelForRequest(req).orElse(null);
+        List<ReviewResponse> reviews = req.status() == ServiceRequestStatus.COMPLETED
+                ? reviewService.listForRequest(req.id(), req.petName())
+                : List.of();
         return new CareRequestDetailResponse(summary, events, travel, reviews);
     }
 
-    private CareRequestSummary toSummary(ServiceRequestItem req, Long viewerAccountId, AccountRole viewerRole) {
-        VetProfile vetProfile = vetProfileRepository.findProfileById(req.vetProfileId()).orElse(null);
-        VetAccount tutorAccount = req.tutorAccountId() != null
-                ? accountRepository.findById(req.tutorAccountId()).orElse(null)
-                : null;
+    private static final class SummaryLookupCache {
+        final Map<Long, Optional<VetProfile>> vetProfiles = new java.util.HashMap<>();
+        final Map<Long, Optional<VetAccount>> accounts = new java.util.HashMap<>();
+        final Map<Long, Optional<TutorProfile>> tutorProfiles = new java.util.HashMap<>();
+        final Map<String, Optional<Pet>> pets = new java.util.HashMap<>();
+        final Map<Long, ReputationSummary> vetReputations = new java.util.HashMap<>();
+        final Map<Long, ReputationSummary> tutorReputations = new java.util.HashMap<>();
+    }
+
+    private static String toLightweightPhotoUrl(String rawPhotoUrl, String endpointPath) {
+        if (rawPhotoUrl == null || rawPhotoUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = rawPhotoUrl.trim();
+        if (trimmed.startsWith("data:image/")) {
+            int hash = Math.abs(trimmed.hashCode());
+            return endpointPath + "?v=" + Integer.toHexString(hash);
+        }
+        return trimmed;
+    }
+
+    private CareRequestSummary toSummary(ServiceRequestItem req, Long viewerAccountId, AccountRole viewerRole, SummaryLookupCache cache) {
+        VetProfile vetProfile = cache.vetProfiles
+                .computeIfAbsent(req.vetProfileId(), id -> vetProfileRepository.findProfileById(id))
+                .orElse(null);
         TutorProfile tutorProfile = req.tutorAccountId() != null
-                ? tutorProfileRepository.findByAccountId(req.tutorAccountId()).orElse(null)
+                ? cache.tutorProfiles.computeIfAbsent(req.tutorAccountId(), id -> tutorProfileRepository.findByAccountId(id)).orElse(null)
                 : null;
+        String rawTutorPhoto = tutorProfile != null && tutorProfile.photoUrl() != null && !tutorProfile.photoUrl().isBlank()
+                ? tutorProfile.photoUrl()
+                : (req.tutorAccountId() != null
+                    ? cache.accounts.computeIfAbsent(req.tutorAccountId(), id -> accountRepository.findById(id))
+                            .map(VetAccount::photoUrl)
+                            .orElse(null)
+                    : null);
         Pet pet = (req.petId() != null && req.tutorAccountId() != null)
-                ? petRepository.findByIdAndTutorAccountId(req.petId(), req.tutorAccountId()).orElse(null)
+                ? cache.pets.computeIfAbsent(
+                        req.petId() + ":" + req.tutorAccountId(),
+                        k -> petRepository.findByIdAndTutorAccountId(req.petId(), req.tutorAccountId())
+                ).orElse(null)
                 : null;
 
         // Privacy rule: full home-visit address & exact coordinates are hidden from the veterinarian until accepted!
@@ -777,22 +811,29 @@ public class ServiceRequestLifecycleService {
             return text.length() > 110 ? text.substring(0, 107) + "..." : text;
         }).orElse(null);
         Instant lastMessageAt = latestMsgOpt.map(br.com.buscavet.domain.model.ServiceChatMessage::createdAt).orElse(null);
-        boolean viewerHasReviewed = viewerAccountId != null
-                && reviewRepository.findByRequestIdAndReviewerAccountId(req.id(), viewerAccountId).isPresent();
         boolean canReview = req.status() == ServiceRequestStatus.COMPLETED && req.tutorAccountId() != null;
+        boolean viewerHasReviewed = canReview
+                && viewerAccountId != null
+                && reviewRepository.findByRequestIdAndReviewerAccountId(req.id(), viewerAccountId).isPresent();
 
-        String tutorPhoto = tutorProfile != null && tutorProfile.photoUrl() != null
-                ? tutorProfile.photoUrl()
-                : (tutorAccount != null ? tutorAccount.photoUrl() : null);
+        String vetPhoto = vetProfile != null
+                ? toLightweightPhotoUrl(vetProfile.photoUrl(), "/api/media/avatar/vet/" + vetProfile.id())
+                : null;
+        String tutorPhoto = req.tutorAccountId() != null
+                ? toLightweightPhotoUrl(rawTutorPhoto, "/api/media/avatar/tutor/" + req.tutorAccountId())
+                : null;
+        String petPhoto = pet != null
+                ? toLightweightPhotoUrl(pet.photoUrl(), "/api/media/avatar/pet/" + pet.id())
+                : null;
 
         Long resolvedVetAccountId = req.vetAccountId() != null
                 ? req.vetAccountId()
                 : (vetProfile != null ? vetProfile.accountId() : null);
         ReputationSummary vetRep = resolvedVetAccountId != null
-                ? reviewService.computeReputation(resolvedVetAccountId, AccountRole.VETERINARIAN)
+                ? cache.vetReputations.computeIfAbsent(resolvedVetAccountId, id -> reviewService.computeReputation(id, AccountRole.VETERINARIAN))
                 : ReputationSummary.empty();
         ReputationSummary tutorRep = req.tutorAccountId() != null
-                ? reviewService.computeReputation(req.tutorAccountId(), AccountRole.TUTOR)
+                ? cache.tutorReputations.computeIfAbsent(req.tutorAccountId(), id -> reviewService.computeReputation(id, AccountRole.TUTOR))
                 : ReputationSummary.empty();
 
         return new CareRequestSummary(
@@ -801,7 +842,7 @@ public class ServiceRequestLifecycleService {
                 vetProfile != null ? vetProfile.nome() : "Veterinário",
                 vetProfile != null ? vetProfile.crmv() : "",
                 vetProfile != null ? vetProfile.cidade() : "",
-                vetProfile != null ? vetProfile.photoUrl() : null,
+                vetPhoto,
                 vetRep.averageRating(),
                 vetRep.reviewCount(),
                 vetProfile != null ? vetProfile.latitude() : null,
@@ -814,7 +855,7 @@ public class ServiceRequestLifecycleService {
                 req.petId(),
                 req.petName(),
                 req.petSpecies(),
-                pet != null ? pet.photoUrl() : null,
+                petPhoto,
                 req.specialty(),
                 req.modality().name(),
                 req.urgency().name(),

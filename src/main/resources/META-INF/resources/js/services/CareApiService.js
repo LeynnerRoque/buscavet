@@ -95,10 +95,12 @@ export class CareApiService {
     }
 
     // ---- Chat ----
-    async listMessages(id, { afterId = null, limit = 50 } = {}) {
+    async listMessages(id, { afterId = null, limit = 50, signal = undefined } = {}) {
         const params = new URLSearchParams({ limit: String(limit) });
         if (afterId) params.set("afterId", String(afterId));
-        return this.request(`/api/service-requests/${encodeURIComponent(id)}/messages?${params.toString()}`);
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/messages?${params.toString()}`, {
+            ...(signal ? { signal } : {})
+        });
     }
 
     async sendMessage(id, content) {

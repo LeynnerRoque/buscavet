@@ -90,11 +90,15 @@ public class ServiceTravelService {
         ServiceRequestItem req = requestRepository.findRequestById(requestId)
                 .orElseThrow(() -> new NotFoundException("Atendimento não encontrado."));
         ensureParticipant(accountId, req);
-        if (req.modality() != ServiceModality.HOME_VISIT) {
+        return getTravelForRequest(req);
+    }
+
+    public Optional<TravelSessionResponse> getTravelForRequest(ServiceRequestItem req) {
+        if (req == null || req.modality() != ServiceModality.HOME_VISIT) {
             return Optional.empty();
         }
         boolean exposeCoords = req.status().allowsTravelTracking();
-        return travelRepository.findTravelByRequestId(requestId)
+        return travelRepository.findTravelByRequestId(req.id())
                 .map(s -> TravelSessionResponse.fromDomain(s, exposeCoords));
     }
 

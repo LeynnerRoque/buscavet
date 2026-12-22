@@ -657,5 +657,8 @@
   "travel.legendRoute": "Trayecto",
   "chat.openFloatingButton": "Abrir chat de la atención",
   "chat.floatingAriaLabel": "Chat de atención con {name}",
-  "chat.switchConversationAria": "Cambiar conversación de atención"
+  "chat.switchConversationAria": "Cambiar conversación de atención",
+  "chat.minimizeButton": "Minimizar chat",
+  "chat.statusSent": "Enviado",
+  "chat.statusRead": "Leído"
 }

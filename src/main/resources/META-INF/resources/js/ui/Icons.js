@@ -192,6 +192,13 @@ const ICON_DEFINITIONS = {
         ["path", { d: "m18 8 4 4-4 4" }],
         ["path", { d: "M2 12h20" }],
         ["path", { d: "m6 8-4 4 4 4" }]
+    ],
+    minus: [
+        ["line", { x1: "5", y1: "12", x2: "19", y2: "12" }]
+    ],
+    "check-check": [
+        ["path", { d: "M18 6 7 17l-5-5" }],
+        ["path", { d: "m22 10-7.5 7.5L13 16" }]
     ]
 };
 

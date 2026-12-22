@@ -84,6 +84,14 @@ public class UserNotificationService {
         return notificationRepository.markAllReadByRecipient(accountId, Instant.now());
     }
 
+    @Transactional
+    public int markReadForRequest(Long accountId, NotificationType type, Long referenceRequestId) {
+        if (accountId == null || type == null || referenceRequestId == null) {
+            return 0;
+        }
+        return notificationRepository.markReadByRecipientAndTypeAndRequest(accountId, type, referenceRequestId, Instant.now());
+    }
+
     private static String truncate(String s, int max) {
         if (s == null) return "";
         String trimmed = s.trim();

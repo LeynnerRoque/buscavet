@@ -1,7 +1,7 @@
 import { FocusTrap } from "./FocusTrap.js";
 
 export class NotificationBellView {
-    constructor({ button, badge, drawer, backdrop, listEl, markAllBtn, closeBtn, api, i18n, onSelectRequest, onBeforeOpen }) {
+    constructor({ button, badge, drawer, backdrop, listEl, markAllBtn, closeBtn, api, i18n, onSelectRequest, onSelectNotification, onNotificationsUpdated, onBeforeOpen }) {
         this.button = button;
         this.badge = badge;
         this.drawer = drawer;
@@ -12,10 +12,15 @@ export class NotificationBellView {
         this.api = api;
         this.i18n = i18n;
         this.onSelectRequest = onSelectRequest;
+        this.onSelectNotification = onSelectNotification;
+        this.onNotificationsUpdated = onNotificationsUpdated;
         this.onBeforeOpen = onBeforeOpen;
         this.items = [];
         this.unreadCount = 0;
         this.pollTimer = null;
+        this.inFlight = false;
+        this.boundPageHide = () => this.stopPolling();
+        window.addEventListener("pagehide", this.boundPageHide);
 
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
 
@@ -81,6 +86,8 @@ export class NotificationBellView {
     }
 
     async refresh() {
+        if (this.inFlight) return;
+        this.inFlight = true;
         try {
             const data = await this.api.listNotifications({ page: 0, size: 25 });
             this.items = Array.isArray(data?.items) ? data.items : [];
@@ -89,8 +96,11 @@ export class NotificationBellView {
             if (this.isOpen()) {
                 this.renderList();
             }
+            this.onNotificationsUpdated?.(this.items, this.unreadCount);
         } catch {
             // Silent retry on next cycle
+        } finally {
+            this.inFlight = false;
         }
     }
 
@@ -142,7 +152,11 @@ export class NotificationBellView {
                 }
                 if (n.referenceRequestId) {
                     this.close({ restoreFocus: false });
-                    this.onSelectRequest?.(n.referenceRequestId);
+                    if (this.onSelectNotification) {
+                        this.onSelectNotification(n);
+                    } else {
+                        this.onSelectRequest?.(n.referenceRequestId);
+                    }
                 }
             });
 

@@ -4,7 +4,7 @@ import { createIcon } from "./Icons.js";
 import { createStarDisplay, createStarRatingInput, createInlineRatingBadge, getRatingScaleMeta } from "./StarRatingComponent.js";
 
 export class AppointmentDetailDrawerView {
-    constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen, onOpenChat }) {
+    constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen, onOpenChat, onLoaded, onClosed }) {
         this.drawer = drawer;
         this.backdrop = backdrop;
         this.contentEl = contentEl;
@@ -16,10 +16,13 @@ export class AppointmentDetailDrawerView {
         this.onUpdated = onUpdated;
         this.onBeforeOpen = onBeforeOpen;
         this.onOpenChat = onOpenChat;
+        this.onLoaded = onLoaded;
+        this.onClosed = onClosed;
 
         this.requestId = null;
         this.detail = null;
         this.pollTimer = null;
+        this.pollInFlight = false;
         this.travelMap = null;
         this.travelMarkers = [];
         this.routeAbortController = null;
@@ -29,6 +32,11 @@ export class AppointmentDetailDrawerView {
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
         this.closeBtn?.addEventListener("click", () => this.close());
         this.backdrop?.addEventListener("click", () => this.close());
+        this.boundPageHide = () => {
+            this.stopPolling();
+            this.destroyTravelMap();
+        };
+        window.addEventListener("pagehide", this.boundPageHide);
     }
 
     t(key, params) {
@@ -65,14 +73,20 @@ export class AppointmentDetailDrawerView {
         this.drawer.setAttribute("aria-hidden", "true");
         this.backdrop?.classList.remove("is-open");
         this.focusTrap?.deactivate({ restoreFocus });
+        this.onClosed?.();
     }
 
     startPolling() {
         this.stopPolling();
         this.pollTimer = window.setInterval(async () => {
-            if (!this.isOpen() || !this.requestId || document.visibilityState !== "visible") return;
-            await this.pollIncremental();
-        }, 6000);
+            if (!this.isOpen() || !this.requestId || this.pollInFlight || document.visibilityState !== "visible") return;
+            this.pollInFlight = true;
+            try {
+                await this.pollIncremental();
+            } finally {
+                this.pollInFlight = false;
+            }
+        }, 12000);
     }
 
     stopPolling() {
@@ -108,6 +122,9 @@ export class AppointmentDetailDrawerView {
         if (!this.requestId) return;
         try {
             this.detail = await this.api.getRequestDetail(this.requestId);
+            if (this.detail?.request) {
+                this.onLoaded?.(this.detail.request);
+            }
             this.render();
         } catch (err) {
             this.contentEl?.replaceChildren();

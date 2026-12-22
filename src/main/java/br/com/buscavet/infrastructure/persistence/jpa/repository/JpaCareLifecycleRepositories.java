@@ -1,6 +1,7 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.model.NotificationType;
+import br.com.buscavet.domain.model.ReputationSummary;
 import br.com.buscavet.domain.model.ServiceChatMessage;
 import br.com.buscavet.domain.model.ServiceRequestEvent;
 import br.com.buscavet.domain.model.ServiceRequestStatus;
@@ -137,12 +138,18 @@ public class JpaCareLifecycleRepositories implements
     }
 
     private ServiceTravelSession toTravel(ServiceTravelSessionEntity e) {
+        TravelStatus parsedStatus;
+        try {
+            parsedStatus = e.status != null ? TravelStatus.valueOf(e.status) : TravelStatus.NOT_STARTED;
+        } catch (IllegalArgumentException ex) {
+            parsedStatus = TravelStatus.NOT_STARTED;
+        }
         return new ServiceTravelSession(
                 e.id,
                 e.requestId,
                 e.vetProfileId,
                 e.vetAccountId,
-                TravelStatus.valueOf(e.status),
+                parsedStatus,
                 e.sharingActive,
                 e.originLat,
                 e.originLng,
@@ -249,6 +256,29 @@ public class JpaCareLifecycleRepositories implements
     }
 
     @Override
+    public ReputationSummary summarizeByTarget(Long targetAccountId, String targetRole) {
+        if (targetAccountId == null || targetRole == null) {
+            return ReputationSummary.empty();
+        }
+        Object[] row = reviewRepo.getEntityManager()
+                .createQuery(
+                        "select count(r.id), avg(r.overallRating) from ServiceReviewEntity r " +
+                        "where r.targetAccountId = :targetId and r.targetRole = :targetRole and r.moderationStatus <> 'REMOVED'",
+                        Object[].class
+                )
+                .setParameter("targetId", targetAccountId)
+                .setParameter("targetRole", targetRole)
+                .getSingleResult();
+        long count = row != null && row[0] != null ? ((Number) row[0]).longValue() : 0L;
+        if (count <= 0L) {
+            return ReputationSummary.empty();
+        }
+        double rawAvg = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
+        double rounded = Math.round(rawAvg * 10.0) / 10.0;
+        return new ReputationSummary(rounded, count, Map.of(1, 0L, 2, 0L, 3, 0L, 4, 0L, 5, 0L));
+    }
+
+    @Override
     public ServiceReview save(ServiceReview review) {
         ServiceReviewEntity e = review.id() != null
                 ? Optional.ofNullable(reviewRepo.findById(review.id())).orElseGet(ServiceReviewEntity::new)
@@ -334,6 +364,20 @@ public class JpaCareLifecycleRepositories implements
                 "read = true, readAt = ?1 where recipientAccountId = ?2 and read = false",
                 readAt,
                 recipientAccountId
+        );
+    }
+
+    @Override
+    public int markReadByRecipientAndTypeAndRequest(Long recipientAccountId, NotificationType type, Long referenceRequestId, Instant readAt) {
+        if (recipientAccountId == null || type == null || referenceRequestId == null) {
+            return 0;
+        }
+        return notificationRepo.update(
+                "read = true, readAt = ?1 where recipientAccountId = ?2 and type = ?3 and referenceRequestId = ?4 and read = false",
+                readAt,
+                recipientAccountId,
+                type.name(),
+                referenceRequestId
         );
     }
 
