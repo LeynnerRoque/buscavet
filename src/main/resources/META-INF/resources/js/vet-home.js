@@ -1,13 +1,14 @@
 import { MapView } from "./map/MapView.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261218-home4";
+import { I18nService } from "./i18n/I18nService.js?v=20261222-chat1";
 import { CareApiService } from "./services/CareApiService.js";
 import { LeftMenuDrawerView } from "./ui/LeftMenuDrawerView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
 import { AppointmentDetailDrawerView } from "./ui/AppointmentDetailDrawerView.js";
+import { FloatingChatBubbleView } from "./ui/FloatingChatBubbleView.js";
 import { NotificationBellView } from "./ui/NotificationBellView.js";
 import { createIcon } from "./ui/Icons.js";
-import { createStarDisplay, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
+import { createStarDisplay, createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
 
 const SPECIALTIES = [
     "Clínica Geral",
@@ -123,6 +124,21 @@ class VetHomeController {
             onVisibilityChange: () => this.map.invalidateSize()
         });
 
+        this.floatingChat = new FloatingChatBubbleView({
+            api: this.careApi,
+            i18n: this.i18n,
+            viewerRole: "VETERINARIAN",
+            onOpenDetail: (reqId) => {
+                this.activateTab("requests");
+                this.careDetail.open(reqId);
+            },
+            onUnreadChanged: (items) => {
+                const unread = (Array.isArray(items) ? items : []).reduce((sum, r) => sum + Number(r.unreadMessages || 0), 0);
+                this.syncBadge(document.querySelector("#conversations-badge"), unread);
+                this.syncBadge(document.querySelector("#menu-conversations-badge"), unread);
+            }
+        });
+
         this.careDetail = new AppointmentDetailDrawerView({
             drawer: document.querySelector("#care-detail-drawer"),
             backdrop: document.querySelector("#care-detail-backdrop"),
@@ -133,10 +149,12 @@ class VetHomeController {
             preferences: this.preferences,
             viewerRole: "VETERINARIAN",
             onBeforeOpen: () => this.closeOtherDrawers(this.careDetail),
+            onOpenChat: (req) => this.floatingChat.openForRequest(req.id, req),
             onUpdated: () => {
                 this.loadRequests();
                 this.loadConversations();
                 this.loadReviews();
+                this.floatingChat.refreshConversations();
                 this.notificationBell?.refresh();
             }
         });
@@ -199,6 +217,7 @@ class VetHomeController {
                     this.renderRequestsAndMetrics();
                     this.loadConversations();
                     this.loadReviews();
+                    this.floatingChat?.rerender();
                 });
             }
         });
@@ -641,6 +660,7 @@ class VetHomeController {
             this.fillFormWithProfile(profile);
             this.deleteBtn.hidden = false;
             await Promise.all([this.loadRequests(), this.loadConversations(), this.loadReviews()]);
+            this.floatingChat.startPolling(15000);
         } else {
             this.syncPhotoPreview();
             const center = this.map.getCenterCoordinates();
@@ -888,13 +908,15 @@ class VetHomeController {
         const idText = document.createElement("div");
         idText.className = "vet-card-id-text";
         const idRow = document.createElement("div");
-        idRow.className = "vet-card-id-row";
+        idRow.className = "vet-card-id-row bv-name-with-rating";
         const numSpan = document.createElement("span");
         numSpan.className = "vet-card-number";
         numSpan.textContent = `#${req.id}`;
         const tutorStrong = document.createElement("strong");
         tutorStrong.textContent = req.tutorName || "Tutor";
         idRow.append(numSpan, tutorStrong);
+        const tutorRating = createInlineRatingBadge(req.tutorAverageRating, req.tutorReviewCount, { i18n: this.i18n, size: 13 });
+        if (tutorRating) idRow.append(tutorRating);
         idText.append(idRow);
 
         const timeMeta = document.createElement("span");
@@ -992,7 +1014,7 @@ class VetHomeController {
                 ? `${this.t("vetHome.openChat")} (${req.unreadMessages})`
                 : this.t("vetHome.openChat");
             chatBtn.append(createIcon("message", { size: 15 }), document.createTextNode(chatLabel));
-            chatBtn.addEventListener("click", (e) => this.careDetail.open(req.id, e.currentTarget));
+            chatBtn.addEventListener("click", () => this.floatingChat.openForRequest(req.id, req));
             actions.append(chatBtn);
         }
 
@@ -1064,6 +1086,7 @@ class VetHomeController {
             const unreadTotal = items.reduce((sum, r) => sum + Number(r.unreadMessages || 0), 0);
             this.syncBadge(document.querySelector("#conversations-badge"), unreadTotal);
             this.syncBadge(document.querySelector("#menu-conversations-badge"), unreadTotal);
+            this.floatingChat.setConversations(items);
 
             if (items.length === 0) {
                 this.renderEmptyState(listEl, "message", this.t("vetHome.conversationsEmpty"));
@@ -1083,13 +1106,16 @@ class VetHomeController {
                 textCol.className = "vet-conversation-text";
 
                 const headRow = document.createElement("div");
-                headRow.className = "vet-card-id-row";
+                headRow.className = "vet-card-id-row bv-name-with-rating";
                 const title = document.createElement("strong");
                 title.textContent = req.tutorName || "Tutor";
+                headRow.append(title);
+                const tutorRating = createInlineRatingBadge(req.tutorAverageRating, req.tutorReviewCount, { i18n: this.i18n, size: 13 });
+                if (tutorRating) headRow.append(tutorRating);
                 const meta = document.createElement("span");
                 meta.className = "vet-card-number";
                 meta.textContent = `${req.petName} · #${req.id}`;
-                headRow.append(title, meta);
+                headRow.append(meta);
 
                 const preview = document.createElement("p");
                 preview.className = "vet-conversation-preview";
@@ -1123,7 +1149,7 @@ class VetHomeController {
                 openBtn.type = "button";
                 openBtn.className = "submit-button vet-icon-btn";
                 openBtn.append(createIcon("message", { size: 15 }), document.createTextNode(this.t("vetHome.openChat")));
-                openBtn.addEventListener("click", (e) => this.careDetail.open(req.id, e.currentTarget));
+                openBtn.addEventListener("click", () => this.floatingChat.openForRequest(req.id, req));
                 side.append(openBtn);
 
                 card.append(main, side);
@@ -1139,6 +1165,12 @@ class VetHomeController {
         if (!container) return;
         try {
             const rep = await this.careApi.getMyVetReviews();
+            const headerRatingSlot = document.querySelector("#vet-header-rating");
+            if (headerRatingSlot) {
+                headerRatingSlot.replaceChildren();
+                const badge = createInlineRatingBadge(rep?.averageRating, rep?.reviewCount, { i18n: this.i18n, size: 14 });
+                if (badge) headerRatingSlot.append(badge);
+            }
             container.replaceChildren();
 
             container.append(createReputationSummaryCard(rep, { i18n: this.i18n, showDistribution: true }));

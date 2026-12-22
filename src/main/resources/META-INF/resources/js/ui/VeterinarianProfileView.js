@@ -1,4 +1,5 @@
-import { createStarDisplay } from "./StarRatingComponent.js";
+import { createIcon } from "./Icons.js";
+import { createStarDisplay, createInlineRatingBadge } from "./StarRatingComponent.js";
 
 export class VeterinarianProfileView {
     constructor(panel, content, onClose, onVisibilityChange, i18n = null) {
@@ -102,12 +103,12 @@ export class VeterinarianProfileView {
 
         const actions = this.element("div", "profile-actions");
         if (est.phone) {
-            actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${est.phone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary"));
+            actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${est.phone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary", false, "phone"));
         }
         if (est.website) {
-            actions.append(this.actionLink(this.t("profile.actionWebsite"), est.website, "profile-action-btn", true));
+            actions.append(this.actionLink(this.t("profile.actionWebsite"), est.website, "profile-action-btn", true, "globe"));
         }
-        actions.append(this.actionLink(this.t("profile.actionRoute"), est.googleMapsUrl, "profile-action-btn is-accent", true));
+        actions.append(this.actionLink(this.t("profile.actionRoute"), est.googleMapsUrl, "profile-action-btn is-accent", true, "navigation"));
 
         // Endereço original preservado sem tradução automática
         const addressParts = [];
@@ -129,21 +130,21 @@ export class VeterinarianProfileView {
         const contactTitle = this.element("p", "detail-title", this.t("profile.contactLocation"));
         const contactList = this.element("div", "contact-list");
         contactList.append(
-            this.infoRow("📍", this.t("profile.address"), formattedAddress),
-            this.infoRow("↔", this.t("profile.distance"), distanceText),
+            this.infoRow("map-pin", this.t("profile.address"), formattedAddress),
+            this.infoRow("arrows-horizontal", this.t("profile.distance"), distanceText),
             est.phone
-                ? this.linkRow("☎", this.t("profile.phone"), est.phone, `tel:${est.phone.replace(/[^\d+]/g, "")}`, false)
-                : this.infoRow("☎", this.t("profile.phone"), notInformed),
+                ? this.linkRow("phone", this.t("profile.phone"), est.phone, `tel:${est.phone.replace(/[^\d+]/g, "")}`, false)
+                : this.infoRow("phone", this.t("profile.phone"), notInformed),
             est.whatsapp
-                ? this.linkRow("💬", this.t("profile.whatsapp"), est.whatsapp, this.whatsappHref(est.whatsapp), true)
-                : this.infoRow("💬", this.t("profile.whatsapp"), notInformed),
+                ? this.linkRow("message", this.t("profile.whatsapp"), est.whatsapp, this.whatsappHref(est.whatsapp), true)
+                : this.infoRow("message", this.t("profile.whatsapp"), notInformed),
             est.email
-                ? this.linkRow("✉", this.t("profile.email"), est.email, `mailto:${est.email}`, false)
-                : this.infoRow("✉", this.t("profile.email"), notInformed),
+                ? this.linkRow("mail", this.t("profile.email"), est.email, `mailto:${est.email}`, false)
+                : this.infoRow("mail", this.t("profile.email"), notInformed),
             est.website
-                ? this.linkRow("🌐", this.t("profile.website"), est.website, est.website, true)
-                : this.infoRow("🌐", this.t("profile.website"), notInformed),
-            this.infoRow("🕒", this.t("profile.openingHours"), est.openingHours || notInformed)
+                ? this.linkRow("globe", this.t("profile.website"), est.website, est.website, true)
+                : this.infoRow("globe", this.t("profile.website"), notInformed),
+            this.infoRow("clock", this.t("profile.openingHours"), est.openingHours || notInformed)
         );
 
         const secondDivider = this.element("div", "profile-divider");
@@ -200,7 +201,13 @@ export class VeterinarianProfileView {
             avatar.setAttribute("aria-hidden", "true");
         }
         const label = this.element("p", "profile-label", this.t("profile.registeredProfessional"));
+        const nameRow = this.element("div", "bv-name-with-rating profile-name-row");
         const name = this.element("h2", "profile-name", veterinarian.nome || notInformed);
+        nameRow.append(name);
+        if (veterinarian.isPortalProfile) {
+            const nameBadge = createInlineRatingBadge(veterinarian.averageRating, veterinarian.reviewCount, { i18n: this.i18n, size: 15 });
+            if (nameBadge) nameRow.append(nameBadge);
+        }
         const distancePart = Number.isFinite(veterinarian.distanceKm) && this.i18n
             ? ` · ${this.i18n.formatDistance(veterinarian.distanceKm)}`
             : "";
@@ -221,27 +228,25 @@ export class VeterinarianProfileView {
         const contacts = this.element("div", "contact-list");
         contacts.append(
             veterinarian.telefone
-                ? this.linkRow("☎", this.t("profile.phone"), veterinarian.telefone, `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, false)
-                : this.infoRow("☎", this.t("profile.phone"), notInformed),
+                ? this.linkRow("phone", this.t("profile.phone"), veterinarian.telefone, `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, false)
+                : this.infoRow("phone", this.t("profile.phone"), notInformed),
             veterinarian.email
-                ? this.linkRow("✉", this.t("profile.email"), veterinarian.email, `mailto:${veterinarian.email}`, false)
-                : this.infoRow("✉", this.t("profile.email"), notInformed)
+                ? this.linkRow("mail", this.t("profile.email"), veterinarian.email, `mailto:${veterinarian.email}`, false)
+                : this.infoRow("mail", this.t("profile.email"), notInformed)
         );
 
-        const nodes = [avatar, label, name, crmv, firstDivider, specialtyTitle, specialties];
+        const nodes = [avatar, label, nameRow, crmv, firstDivider, specialtyTitle, specialties];
 
         if (veterinarian.isPortalProfile) {
             const careDivider = this.element("div", "profile-divider");
             const careTitle = this.element("p", "detail-title", this.t("profile.careInfo"));
             const careGrid = this.element("dl", "detail-grid");
-            const ratingDisplay = veterinarian.reviewCount > 0
-                ? `★ ${Number(veterinarian.averageRating || 0).toFixed(1)} (${veterinarian.reviewCount})`
-                : this.t("reviews.noReviewsYet");
+            const ratingNode = createInlineRatingBadge(veterinarian.averageRating, veterinarian.reviewCount, { i18n: this.i18n, size: 14 });
             const modalityDisplay = veterinarian.homeService
                 ? `${this.t("care.modalityClinic")} · ${this.t("care.modalityHome")}`
                 : this.t("care.modalityClinic");
             careGrid.append(
-                this.detailPair(this.t("reviews.ratingLabel"), ratingDisplay),
+                this.detailPair(this.t("reviews.ratingLabel"), ratingNode || this.t("reviews.noReviewsYet")),
                 this.detailPair(this.t("care.modalityLabel"), modalityDisplay),
                 this.detailPair(this.t("profile.open24h"), veterinarian.open24Hours ? yesLabel : notInformed),
                 this.detailPair(this.t("tutor.homeService"), veterinarian.homeService ? yesLabel : notInformed),
@@ -266,9 +271,9 @@ export class VeterinarianProfileView {
             });
             actions.append(startWizardBtn);
         } else if (veterinarian.telefone) {
-            actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary"));
+            actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary", false, "phone"));
         }
-        actions.append(this.actionLink(this.t("profile.actionRoute"), routeUrl, "profile-action-btn is-accent", true));
+        actions.append(this.actionLink(this.t("profile.actionRoute"), routeUrl, "profile-action-btn is-accent", true, "navigation"));
 
         nodes.push(secondDivider, contactTitle, contacts, actions);
 
@@ -433,10 +438,11 @@ export class VeterinarianProfileView {
         return wrapper;
     }
 
-    infoRow(icon, fieldLabel, value) {
+    infoRow(iconName, fieldLabel, value) {
         const item = this.element("div", "contact-item");
-        const iconElement = this.element("span", "contact-icon", icon);
+        const iconElement = this.element("span", "contact-icon");
         iconElement.setAttribute("aria-hidden", "true");
+        iconElement.append(createIcon(iconName, { size: 15 }));
         const body = this.element("div", "contact-body");
         body.append(
             this.element("span", "contact-field", fieldLabel),
@@ -446,10 +452,11 @@ export class VeterinarianProfileView {
         return item;
     }
 
-    linkRow(icon, fieldLabel, value, href, external) {
+    linkRow(iconName, fieldLabel, value, href, external) {
         const item = this.element("div", "contact-item");
-        const iconElement = this.element("span", "contact-icon", icon);
+        const iconElement = this.element("span", "contact-icon");
         iconElement.setAttribute("aria-hidden", "true");
+        iconElement.append(createIcon(iconName, { size: 15 }));
         const body = this.element("div", "contact-body");
         const link = document.createElement("a");
         link.className = "contact-value";
@@ -466,15 +473,26 @@ export class VeterinarianProfileView {
 
     detailPair(term, value) {
         const row = this.element("div", "detail-pair");
-        row.append(this.element("dt", "", term), this.element("dd", "", value));
+        const dt = this.element("dt", "", term);
+        const dd = document.createElement("dd");
+        if (value instanceof Node) {
+            dd.append(value);
+        } else {
+            dd.textContent = value;
+        }
+        row.append(dt, dd);
         return row;
     }
 
-    actionLink(label, href, className, external = false) {
+    actionLink(label, href, className, external = false, iconName = null) {
         const link = document.createElement("a");
         link.className = className;
         link.href = href;
-        link.textContent = label;
+        if (iconName) {
+            link.append(createIcon(iconName, { size: 15 }), document.createTextNode(label));
+        } else {
+            link.textContent = label;
+        }
         if (external) {
             link.target = "_blank";
             link.rel = "noopener noreferrer";

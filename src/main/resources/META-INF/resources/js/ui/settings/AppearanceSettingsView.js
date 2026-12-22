@@ -1,3 +1,5 @@
+import { createIcon } from "../Icons.js";
+
 export class AppearanceSettingsView {
     constructor({ container, preferences, i18n, onSaved }) {
         this.container = container;
@@ -10,9 +12,9 @@ export class AppearanceSettingsView {
     render() {
         const currentTheme = this.preferences.get("theme");
         const options = [
-            { value: "light", labelKey: "appearance.light", icon: "☀" },
-            { value: "dark", labelKey: "appearance.dark", icon: "☾" },
-            { value: "system", labelKey: "appearance.system", icon: "◐" }
+            { value: "light", labelKey: "appearance.light", icon: "sun" },
+            { value: "dark", labelKey: "appearance.dark", icon: "moon" },
+            { value: "system", labelKey: "appearance.system", icon: "monitor" }
         ];
 
         const section = document.createElement("section");
@@ -45,8 +47,9 @@ export class AppearanceSettingsView {
             btn.dataset.value = opt.value;
 
             const iconSpan = document.createElement("span");
+            iconSpan.className = "settings-segment-icon";
             iconSpan.setAttribute("aria-hidden", "true");
-            iconSpan.textContent = opt.icon;
+            iconSpan.append(createIcon(opt.icon, { size: 15 }));
 
             const labelSpan = document.createElement("span");
             labelSpan.textContent = this.i18n.t(opt.labelKey);

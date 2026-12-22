@@ -1,5 +1,6 @@
 import { FocusTrap } from "./FocusTrap.js";
 import { GeocodingService } from "../services/GeocodingService.js";
+import { createInlineRatingBadge } from "./StarRatingComponent.js";
 
 export class ServiceRequestWizardView {
     constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, getPets, getDefaultPetId, getUserLocation, onQuickAddPet, onRequestCreated, onBeforeOpen }) {
@@ -147,13 +148,17 @@ export class ServiceRequestWizardView {
 
         const vetBanner = document.createElement("div");
         vetBanner.className = "wizard-vet-banner";
+        const vetNameRow = document.createElement("div");
+        vetNameRow.className = "bv-name-with-rating";
         const vetName = document.createElement("strong");
         vetName.textContent = this.vet.nome;
+        vetNameRow.append(vetName);
+        const vetRating = createInlineRatingBadge(this.vet.averageRating, this.vet.reviewCount, { i18n: this.i18n, size: 13 });
+        if (vetRating) vetNameRow.append(vetRating);
         const vetMeta = document.createElement("span");
         vetMeta.className = "map-caption";
-        const ratingPart = this.vet.reviewCount > 0 ? ` · ★ ${Number(this.vet.averageRating || 0).toFixed(1)} (${this.vet.reviewCount})` : "";
-        vetMeta.textContent = `${this.vet.crmv || ""} · ${this.vet.cidade || ""}${ratingPart}`;
-        vetBanner.append(vetName, vetMeta);
+        vetMeta.textContent = [this.vet.crmv, this.vet.cidade].filter(Boolean).join(" · ");
+        vetBanner.append(vetNameRow, vetMeta);
 
         const body = document.createElement("div");
         body.className = "wizard-body";

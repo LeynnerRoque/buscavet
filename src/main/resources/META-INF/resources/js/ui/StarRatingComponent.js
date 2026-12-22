@@ -88,6 +88,50 @@ export function createStarDisplay(rating, { i18n = null, size = 16, showLabel = 
     return wrap;
 }
 
+export function createInlineRatingBadge(averageRating, reviewCount, { i18n = null, size = 13, showEmpty = true } = {}) {
+    const count = Number(reviewCount || 0);
+    const avg = Number(averageRating || 0);
+    const hasReviews = Number.isFinite(count) && count > 0 && Number.isFinite(avg) && avg > 0;
+
+    if (!hasReviews && !showEmpty) {
+        return null;
+    }
+
+    const badge = document.createElement("span");
+    badge.className = `bv-inline-rating-badge${hasReviews ? " has-rating" : " is-empty"}`;
+
+    const starIcon = createIcon("star", {
+        size,
+        filled: hasReviews,
+        className: hasReviews ? "bv-star-icon is-filled" : "bv-star-icon is-empty"
+    });
+    badge.append(starIcon);
+
+    const scoreSpan = document.createElement("span");
+    scoreSpan.className = "bv-inline-rating-score";
+
+    if (hasReviews) {
+        const formattedAvg = avg.toFixed(1).replace(".", ",");
+        scoreSpan.textContent = formattedAvg;
+        const countSpan = document.createElement("span");
+        countSpan.className = "bv-inline-rating-count";
+        countSpan.textContent = `(${count})`;
+        badge.append(scoreSpan, countSpan);
+
+        const label = `${formattedAvg} (${count} ${translateOrFallback(i18n, "reviews.reviewsCountLabel", "avaliações")})`;
+        badge.setAttribute("aria-label", label);
+        badge.title = label;
+    } else {
+        scoreSpan.textContent = "—";
+        badge.append(scoreSpan);
+        const emptyLabel = translateOrFallback(i18n, "reviews.noReviewsYet", "Ainda sem avaliações");
+        badge.setAttribute("aria-label", emptyLabel);
+        badge.title = emptyLabel;
+    }
+
+    return badge;
+}
+
 export function createStarRatingInput({
     initialValue = 5,
     i18n = null,
