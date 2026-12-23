@@ -106,6 +106,11 @@
             <artifactId>quarkus-scheduler</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-mail</artifactId>
+        </dependency>
+
     </dependencies>
 
     <build>
