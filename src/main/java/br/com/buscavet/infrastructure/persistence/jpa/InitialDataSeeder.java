@@ -1,7 +1,7 @@
 package br.com.buscavet.infrastructure.persistence.jpa;
 
-import br.com.buscavet.domain.model.Specialty;
-import br.com.buscavet.domain.model.Vet;
+import br.com.buscavet.domain.model.templates.Specialty;
+import br.com.buscavet.domain.model.templates.Vet;
 import br.com.buscavet.domain.repository.SpecialtyRepository;
 import br.com.buscavet.domain.repository.VetRepository;
 import io.quarkus.runtime.StartupEvent;

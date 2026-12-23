@@ -1,8 +1,8 @@
 package br.com.buscavet.infrastructure.persistence.csv;
 
-import br.com.buscavet.domain.model.EstablishmentType;
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.enums.EstablishmentType;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

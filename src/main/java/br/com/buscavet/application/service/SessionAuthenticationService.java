@@ -1,7 +1,7 @@
 package br.com.buscavet.application.service;
 
-import br.com.buscavet.domain.model.AccountRole;
-import br.com.buscavet.domain.model.VerifiedSession;
+import br.com.buscavet.domain.model.enums.AccountRole;
+import br.com.buscavet.domain.model.templates.VerifiedSession;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotAuthorizedException;

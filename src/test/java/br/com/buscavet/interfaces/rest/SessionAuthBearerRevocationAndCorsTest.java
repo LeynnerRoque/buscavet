@@ -1,7 +1,7 @@
 package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.service.SessionTokenService;
-import br.com.buscavet.domain.model.VerifiedSession;
+import br.com.buscavet.domain.model.templates.VerifiedSession;
 import br.com.buscavet.domain.repository.RevokedSessionRepository;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;

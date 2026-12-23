@@ -1,6 +1,6 @@
 package br.com.buscavet.infrastructure.persistence.jpa.entities;
 
-import br.com.buscavet.domain.model.EstablishmentType;
+import br.com.buscavet.domain.model.enums.EstablishmentType;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

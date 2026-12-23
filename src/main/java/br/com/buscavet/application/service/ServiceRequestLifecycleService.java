@@ -11,19 +11,12 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.CreateCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReviewResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.TravelSessionResponse;
-import br.com.buscavet.domain.model.AccountRole;
-import br.com.buscavet.domain.model.DaySchedule;
-import br.com.buscavet.domain.model.NotificationType;
-import br.com.buscavet.domain.model.Pet;
-import br.com.buscavet.domain.model.ReputationSummary;
-import br.com.buscavet.domain.model.ServiceModality;
-import br.com.buscavet.domain.model.ServiceRequestEvent;
-import br.com.buscavet.domain.model.ServiceRequestItem;
-import br.com.buscavet.domain.model.ServiceRequestStatus;
-import br.com.buscavet.domain.model.ServiceUrgency;
-import br.com.buscavet.domain.model.TutorProfile;
-import br.com.buscavet.domain.model.VetAccount;
-import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.model.enums.AccountRole;
+import br.com.buscavet.domain.model.templates.*;
+import br.com.buscavet.domain.model.enums.NotificationType;
+import br.com.buscavet.domain.model.enums.ServiceModality;
+import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
+import br.com.buscavet.domain.model.enums.ServiceUrgency;
 import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.ServiceRequestEventRepository;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
@@ -812,12 +805,12 @@ public class ServiceRequestLifecycleService {
         boolean canSendChat = req.hasActiveChat() && resolvedVetAccountId != null && req.tutorAccountId() != null;
 
         long unread = canChat ? chatService.countUnread(req.id(), viewerAccountId) : 0L;
-        var latestMsgOpt = canChat ? chatService.findLatestMessage(req.id()) : Optional.<br.com.buscavet.domain.model.ServiceChatMessage>empty();
+        var latestMsgOpt = canChat ? chatService.findLatestMessage(req.id()) : Optional.<ServiceChatMessage>empty();
         String lastMessagePreview = latestMsgOpt.map(m -> {
             String text = m.content() != null ? m.content().trim() : "";
             return text.length() > 110 ? text.substring(0, 107) + "..." : text;
         }).orElse(null);
-        Instant lastMessageAt = latestMsgOpt.map(br.com.buscavet.domain.model.ServiceChatMessage::createdAt).orElse(null);
+        Instant lastMessageAt = latestMsgOpt.map(ServiceChatMessage::createdAt).orElse(null);
         boolean canReview = req.status() == ServiceRequestStatus.COMPLETED && req.tutorAccountId() != null;
         boolean viewerHasReviewed = canReview
                 && viewerAccountId != null

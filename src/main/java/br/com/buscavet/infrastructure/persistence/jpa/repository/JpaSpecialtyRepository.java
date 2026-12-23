@@ -1,6 +1,6 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
-import br.com.buscavet.domain.model.Specialty;
+import br.com.buscavet.domain.model.templates.Specialty;
 import br.com.buscavet.domain.repository.SpecialtyRepository;
 import br.com.buscavet.infrastructure.persistence.jpa.mappers.SpecialtyMapper;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.SpecialtyJpaEntity;

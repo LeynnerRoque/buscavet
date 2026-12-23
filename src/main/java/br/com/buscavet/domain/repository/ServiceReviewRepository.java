@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.ReputationSummary;
-import br.com.buscavet.domain.model.ServiceReview;
+import br.com.buscavet.domain.model.templates.ReputationSummary;
+import br.com.buscavet.domain.model.templates.ServiceReview;
 
 import java.util.List;
 import java.util.Optional;

@@ -1,6 +1,6 @@
 package br.com.buscavet.infrastructure.security;
 
-import br.com.buscavet.domain.model.RateLimitDecision;
+import br.com.buscavet.domain.model.templates.RateLimitDecision;
 import br.com.buscavet.domain.port.LoginRateLimiter;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

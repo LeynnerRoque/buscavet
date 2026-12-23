@@ -1,8 +1,8 @@
 package br.com.buscavet.application.dto;
 
-import br.com.buscavet.domain.model.DaySchedule;
-import br.com.buscavet.domain.model.ServiceRequestItem;
-import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.model.templates.DaySchedule;
+import br.com.buscavet.domain.model.templates.ServiceRequestItem;
+import br.com.buscavet.domain.model.templates.VetProfile;
 
 import java.time.Instant;
 import java.util.List;

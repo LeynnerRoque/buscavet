@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.port;
 
-import br.com.buscavet.domain.model.RateLimitDecision;
+import br.com.buscavet.domain.model.templates.RateLimitDecision;
 
 /**
  * Hexagonal domain port for login brute-force protection.

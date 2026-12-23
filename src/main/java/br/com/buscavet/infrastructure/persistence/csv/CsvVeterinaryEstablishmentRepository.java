@@ -1,7 +1,7 @@
 package br.com.buscavet.infrastructure.persistence.csv;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;

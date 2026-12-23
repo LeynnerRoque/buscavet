@@ -20,7 +20,7 @@ import br.com.buscavet.application.service.ServiceRequestLifecycleService;
 import br.com.buscavet.application.service.ServiceReviewService;
 import br.com.buscavet.application.service.ServiceTravelService;
 import br.com.buscavet.application.service.SessionAuthenticationService;
-import br.com.buscavet.domain.model.AccountRole;
+import br.com.buscavet.domain.model.enums.AccountRole;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;

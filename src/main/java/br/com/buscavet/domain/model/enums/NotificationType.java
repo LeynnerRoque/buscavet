@@ -1,0 +1,16 @@
+package br.com.buscavet.domain.model.enums;
+
+public enum NotificationType {
+    NEW_REQUEST,
+    REQUEST_ACCEPTED,
+    REQUEST_SCHEDULED,
+    REQUEST_REJECTED,
+    REQUEST_CANCELLED,
+    CHAT_MESSAGE,
+    TRAVEL_STARTED,
+    TRAVEL_ETA_UPDATED,
+    TRAVEL_ARRIVED,
+    SERVICE_STARTED,
+    SERVICE_COMPLETED,
+    REVIEW_PENDING
+}

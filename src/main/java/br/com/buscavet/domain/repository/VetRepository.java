@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.Vet;
+import br.com.buscavet.domain.model.templates.Vet;
 
 import java.util.List;
 import java.util.Optional;

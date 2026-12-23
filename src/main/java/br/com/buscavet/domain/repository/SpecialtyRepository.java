@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.Specialty;
+import br.com.buscavet.domain.model.templates.Specialty;
 
 import java.util.List;
 

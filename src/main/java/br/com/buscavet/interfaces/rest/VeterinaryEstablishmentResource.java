@@ -3,7 +3,7 @@ package br.com.buscavet.interfaces.rest;
 import br.com.buscavet.application.dto.EstablishmentFilterCriteria;
 import br.com.buscavet.application.dto.VeterinaryEstablishmentResponse;
 import br.com.buscavet.application.service.VeterinaryEstablishmentService;
-import br.com.buscavet.domain.model.GeoBounds;
+import br.com.buscavet.domain.model.templates.GeoBounds;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.DefaultValue;

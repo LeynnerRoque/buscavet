@@ -1,6 +1,6 @@
 package br.com.buscavet.application.dto;
 
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.service.OpeningHoursEvaluator;
 
 import java.time.Instant;

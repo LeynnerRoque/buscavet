@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.NotificationType;
-import br.com.buscavet.domain.model.UserNotification;
+import br.com.buscavet.domain.model.enums.NotificationType;
+import br.com.buscavet.domain.model.templates.UserNotification;
 
 import java.time.Instant;
 import java.util.List;

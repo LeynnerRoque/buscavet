@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.ServiceRequestEvent;
+import br.com.buscavet.domain.model.templates.ServiceRequestEvent;
 
 import java.util.List;
 

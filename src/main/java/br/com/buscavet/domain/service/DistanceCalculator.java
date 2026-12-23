@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.service;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.GeoLocation;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.GeoLocation;
 
 public final class DistanceCalculator {
     public static final double EARTH_RADIUS_KM = 6371.0088;

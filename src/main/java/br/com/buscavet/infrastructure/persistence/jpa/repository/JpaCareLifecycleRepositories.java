@@ -1,14 +1,14 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
-import br.com.buscavet.domain.model.NotificationType;
-import br.com.buscavet.domain.model.ReputationSummary;
-import br.com.buscavet.domain.model.ServiceChatMessage;
-import br.com.buscavet.domain.model.ServiceRequestEvent;
-import br.com.buscavet.domain.model.ServiceRequestStatus;
-import br.com.buscavet.domain.model.ServiceReview;
-import br.com.buscavet.domain.model.ServiceTravelSession;
-import br.com.buscavet.domain.model.TravelStatus;
-import br.com.buscavet.domain.model.UserNotification;
+import br.com.buscavet.domain.model.enums.NotificationType;
+import br.com.buscavet.domain.model.templates.ReputationSummary;
+import br.com.buscavet.domain.model.templates.ServiceChatMessage;
+import br.com.buscavet.domain.model.templates.ServiceRequestEvent;
+import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
+import br.com.buscavet.domain.model.templates.ServiceReview;
+import br.com.buscavet.domain.model.templates.ServiceTravelSession;
+import br.com.buscavet.domain.model.enums.TravelStatus;
+import br.com.buscavet.domain.model.templates.UserNotification;
 import br.com.buscavet.domain.repository.ServiceChatRepository;
 import br.com.buscavet.domain.repository.ServiceRequestEventRepository;
 import br.com.buscavet.domain.repository.ServiceReviewRepository;

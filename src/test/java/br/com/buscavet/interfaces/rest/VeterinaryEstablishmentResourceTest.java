@@ -1,8 +1,8 @@
 package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.service.VeterinaryEstablishmentUpsertService;
-import br.com.buscavet.domain.model.EstablishmentType;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.enums.EstablishmentType;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;

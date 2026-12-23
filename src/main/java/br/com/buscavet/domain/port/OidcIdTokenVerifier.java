@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.port;
 
-import br.com.buscavet.domain.model.VerifiedOidcIdentity;
+import br.com.buscavet.domain.model.templates.VerifiedOidcIdentity;
 
 /**
  * Domain port for cryptographic verification of external OIDC ID Tokens.

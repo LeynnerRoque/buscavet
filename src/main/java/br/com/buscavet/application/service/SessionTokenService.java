@@ -1,6 +1,6 @@
 package br.com.buscavet.application.service;
 
-import br.com.buscavet.domain.model.VerifiedSession;
+import br.com.buscavet.domain.model.templates.VerifiedSession;
 import br.com.buscavet.domain.repository.RevokedSessionRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

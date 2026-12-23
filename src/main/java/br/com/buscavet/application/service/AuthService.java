@@ -8,12 +8,12 @@ import br.com.buscavet.application.dto.AuthDtos.OidcExchangeRequest;
 import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
 import br.com.buscavet.application.exception.RateLimitExceededException;
-import br.com.buscavet.domain.model.AccountRole;
-import br.com.buscavet.domain.model.RateLimitDecision;
-import br.com.buscavet.domain.model.TutorProfile;
-import br.com.buscavet.domain.model.VerifiedOidcIdentity;
-import br.com.buscavet.domain.model.VetAccount;
-import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.model.enums.AccountRole;
+import br.com.buscavet.domain.model.templates.RateLimitDecision;
+import br.com.buscavet.domain.model.templates.TutorProfile;
+import br.com.buscavet.domain.model.templates.VerifiedOidcIdentity;
+import br.com.buscavet.domain.model.templates.VetAccount;
+import br.com.buscavet.domain.model.templates.VetProfile;
 import br.com.buscavet.domain.port.LoginRateLimiter;
 import br.com.buscavet.domain.port.OidcIdTokenVerifier;
 import br.com.buscavet.domain.repository.PetRepository;
@@ -50,6 +50,7 @@ public class AuthService {
     private final SessionTokenService tokenService;
     private final LoginRateLimiter loginRateLimiter;
     private final OidcIdTokenVerifier oidcIdTokenVerifier;
+    private final EmailOutboxService emailOutboxService;
 
     @Inject
     public AuthService(
@@ -59,7 +60,8 @@ public class AuthService {
             PetRepository petRepository,
             SessionTokenService tokenService,
             LoginRateLimiter loginRateLimiter,
-            OidcIdTokenVerifier oidcIdTokenVerifier) {
+            OidcIdTokenVerifier oidcIdTokenVerifier,
+            EmailOutboxService emailOutboxService) {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
         this.tutorProfileRepository = tutorProfileRepository;
@@ -67,6 +69,7 @@ public class AuthService {
         this.tokenService = tokenService;
         this.loginRateLimiter = loginRateLimiter;
         this.oidcIdTokenVerifier = oidcIdTokenVerifier;
+        this.emailOutboxService = emailOutboxService;
     }
 
     @Transactional
@@ -139,6 +142,7 @@ public class AuthService {
             ));
         }
 
+        emailOutboxService.enqueueWelcomeEmail(saved.id(), saved.email(), saved.fullName());
         log.info("AUTH_REGISTER_SUCCESS accountId={} provider=EMAIL role={}", saved.id(), targetRole.name());
         return buildAuthResponse(saved);
     }
@@ -159,7 +163,6 @@ public class AuthService {
         }
         String normalizedEmail = normalizeEmail(request.email());
 
-        // Avalia rate limit antes de consultar a conta para evitar enumeração de usuários
         RateLimitDecision preCheck = loginRateLimiter.checkAllowed(normalizedEmail, clientOrigin);
         if (!preCheck.allowed()) {
             throw new RateLimitExceededException(
@@ -199,9 +202,6 @@ public class AuthService {
         return buildAuthResponse(account);
     }
 
-    /**
-     * Public OIDC exchange entry point: verifies cryptographic ID Token via JWKS before trusting any claim or issuing a session.
-     */
     @Transactional
     public AuthResponse exchangeOidcIdToken(OidcExchangeRequest request) {
         if (request == null || isBlank(request.provider()) || isBlank(request.idToken())) {
@@ -240,7 +240,6 @@ public class AuthService {
         String importedPicture = PhotoUrlValidator.sanitizeExternalPictureUrl(request.pictureUrl());
         AccountRole requestedRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
 
-        // Regra de segurança: nunca vincular provedor diferente ou conta local por senha apenas por igualdade de e-mail
         Optional<VetAccount> byProviderSubject = accountRepository.findByProviderAndSubject(provider, subject);
         VetAccount account;
         if (byProviderSubject.isPresent()) {
@@ -253,7 +252,6 @@ public class AuthService {
                         : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
                 throw new ForbiddenException(message);
             }
-            // Importa foto do provedor (ex.: Gmail) apenas se a conta ainda não tiver foto personalizada
             if (isBlank(existing.photoUrl()) && importedPicture != null) {
                 account = accountRepository.save(new VetAccount(
                         existing.id(),
@@ -345,6 +343,7 @@ public class AuthService {
                         now
                 ));
             }
+            emailOutboxService.enqueueWelcomeEmail(account.id(), account.email(), account.fullName());
             log.info("AUTH_OIDC_REGISTER_SUCCESS accountId={} provider={} role={}", account.id(), provider, requestedRole.name());
         }
 

@@ -1,13 +1,13 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
-import br.com.buscavet.domain.model.AccountRole;
-import br.com.buscavet.domain.model.DaySchedule;
-import br.com.buscavet.domain.model.ServiceModality;
-import br.com.buscavet.domain.model.ServiceRequestItem;
-import br.com.buscavet.domain.model.ServiceRequestStatus;
-import br.com.buscavet.domain.model.ServiceUrgency;
-import br.com.buscavet.domain.model.VetAccount;
-import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.model.enums.AccountRole;
+import br.com.buscavet.domain.model.templates.DaySchedule;
+import br.com.buscavet.domain.model.enums.ServiceModality;
+import br.com.buscavet.domain.model.templates.ServiceRequestItem;
+import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
+import br.com.buscavet.domain.model.enums.ServiceUrgency;
+import br.com.buscavet.domain.model.templates.VetAccount;
+import br.com.buscavet.domain.model.templates.VetProfile;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;

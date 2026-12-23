@@ -1,10 +1,10 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
-import br.com.buscavet.domain.model.Pet;
-import br.com.buscavet.domain.model.PetSex;
-import br.com.buscavet.domain.model.PetSize;
-import br.com.buscavet.domain.model.PetSpecies;
-import br.com.buscavet.domain.model.TutorProfile;
+import br.com.buscavet.domain.model.templates.Pet;
+import br.com.buscavet.domain.model.enums.PetSex;
+import br.com.buscavet.domain.model.enums.PetSize;
+import br.com.buscavet.domain.model.enums.PetSpecies;
+import br.com.buscavet.domain.model.templates.TutorProfile;
 import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.TutorProfileRepository;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.PetEntity;

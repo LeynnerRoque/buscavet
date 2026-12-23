@@ -1,11 +1,11 @@
 package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.service.SessionAuthenticationService;
-import br.com.buscavet.domain.model.Pet;
-import br.com.buscavet.domain.model.ServiceRequestItem;
-import br.com.buscavet.domain.model.TutorProfile;
-import br.com.buscavet.domain.model.VetAccount;
-import br.com.buscavet.domain.model.VetProfile;
+import br.com.buscavet.domain.model.templates.Pet;
+import br.com.buscavet.domain.model.templates.ServiceRequestItem;
+import br.com.buscavet.domain.model.templates.TutorProfile;
+import br.com.buscavet.domain.model.templates.VetAccount;
+import br.com.buscavet.domain.model.templates.VetProfile;
 import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
 import br.com.buscavet.domain.repository.TutorProfileRepository;

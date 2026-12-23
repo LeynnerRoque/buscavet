@@ -1,8 +1,8 @@
 package br.com.buscavet.infrastructure.overpass;
 
-import br.com.buscavet.domain.model.EstablishmentType;
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.enums.EstablishmentType;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

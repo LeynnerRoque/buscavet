@@ -2,8 +2,8 @@ package br.com.buscavet.application.service;
 
 import br.com.buscavet.application.dto.CareLifecycleDtos.NotificationResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.NotificationsPageResponse;
-import br.com.buscavet.domain.model.NotificationType;
-import br.com.buscavet.domain.model.UserNotification;
+import br.com.buscavet.domain.model.enums.NotificationType;
+import br.com.buscavet.domain.model.templates.UserNotification;
 import br.com.buscavet.domain.repository.UserNotificationRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -18,10 +18,14 @@ public class UserNotificationService {
     private static final long DEDUP_WINDOW_SECONDS = 20L;
 
     private final UserNotificationRepository notificationRepository;
+    private final EmailOutboxService emailOutboxService;
 
     @Inject
-    public UserNotificationService(UserNotificationRepository notificationRepository) {
+    public UserNotificationService(
+            UserNotificationRepository notificationRepository,
+            EmailOutboxService emailOutboxService) {
         this.notificationRepository = notificationRepository;
+        this.emailOutboxService = emailOutboxService;
     }
 
     @Transactional
@@ -30,21 +34,32 @@ public class UserNotificationService {
             return;
         }
         Instant now = Instant.now();
-        // Deduplicate rapid repeated unread notifications of same type & request (e.g., rapid chat or GPS pings)
         if (notificationRepository.existsRecentUnread(recipientAccountId, type, referenceRequestId, now.minusSeconds(DEDUP_WINDOW_SECONDS))) {
             return;
         }
-        notificationRepository.save(new UserNotification(
+        String safeTitle = truncate(title, 160);
+        String safeMessage = truncate(message, 500);
+
+        UserNotification saved = notificationRepository.save(new UserNotification(
                 null,
                 recipientAccountId,
                 type,
                 referenceRequestId,
-                truncate(title, 160),
-                truncate(message, 500),
+                safeTitle,
+                safeMessage,
                 false,
                 null,
                 now
         ));
+
+        emailOutboxService.enqueueNotificationEmailIfEligible(
+                saved.id(),
+                recipientAccountId,
+                type,
+                referenceRequestId,
+                safeTitle,
+                safeMessage
+        );
     }
 
     public NotificationsPageResponse listForAccount(Long accountId, boolean unreadOnly, int page, int size) {

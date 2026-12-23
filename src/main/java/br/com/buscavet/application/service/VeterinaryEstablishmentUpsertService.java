@@ -1,7 +1,7 @@
 package br.com.buscavet.application.service;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
 import br.com.buscavet.domain.service.DistanceCalculator;
 import jakarta.enterprise.context.ApplicationScoped;

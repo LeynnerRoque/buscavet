@@ -1,7 +1,7 @@
 package br.com.buscavet.application.dto;
 
-import br.com.buscavet.domain.model.Pet;
-import br.com.buscavet.domain.model.TutorProfile;
+import br.com.buscavet.domain.model.templates.Pet;
+import br.com.buscavet.domain.model.templates.TutorProfile;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;

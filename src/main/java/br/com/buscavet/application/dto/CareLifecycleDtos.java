@@ -1,11 +1,11 @@
 package br.com.buscavet.application.dto;
 
-import br.com.buscavet.domain.model.ReputationSummary;
-import br.com.buscavet.domain.model.ServiceChatMessage;
-import br.com.buscavet.domain.model.ServiceRequestEvent;
-import br.com.buscavet.domain.model.ServiceReview;
-import br.com.buscavet.domain.model.ServiceTravelSession;
-import br.com.buscavet.domain.model.UserNotification;
+import br.com.buscavet.domain.model.templates.ReputationSummary;
+import br.com.buscavet.domain.model.templates.ServiceChatMessage;
+import br.com.buscavet.domain.model.templates.ServiceRequestEvent;
+import br.com.buscavet.domain.model.templates.ServiceReview;
+import br.com.buscavet.domain.model.templates.ServiceTravelSession;
+import br.com.buscavet.domain.model.templates.UserNotification;
 
 import java.time.Instant;
 import java.util.List;

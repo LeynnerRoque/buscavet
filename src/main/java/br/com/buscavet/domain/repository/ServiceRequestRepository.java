@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.ServiceRequestItem;
-import br.com.buscavet.domain.model.ServiceRequestStatus;
+import br.com.buscavet.domain.model.templates.ServiceRequestItem;
+import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
 
 import java.util.Collection;
 import java.util.List;

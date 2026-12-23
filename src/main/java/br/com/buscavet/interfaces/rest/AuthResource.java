@@ -9,7 +9,7 @@ import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
 import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.SessionAuthenticationService;
-import br.com.buscavet.domain.model.AccountRole;
+import br.com.buscavet.domain.model.enums.AccountRole;
 import io.quarkus.oidc.OidcSession;
 import io.quarkus.oidc.Tenant;
 import io.quarkus.oidc.UserInfo;

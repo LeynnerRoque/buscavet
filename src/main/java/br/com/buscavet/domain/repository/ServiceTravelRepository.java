@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.ServiceTravelSession;
+import br.com.buscavet.domain.model.templates.ServiceTravelSession;
 
 import java.util.Optional;
 

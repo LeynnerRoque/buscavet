@@ -1,6 +1,6 @@
 package br.com.buscavet.infrastructure.security;
 
-import br.com.buscavet.domain.model.VerifiedOidcIdentity;
+import br.com.buscavet.domain.model.templates.VerifiedOidcIdentity;
 import br.com.buscavet.domain.port.OidcIdTokenVerifier;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

@@ -1,6 +1,6 @@
 package br.com.buscavet.infrastructure.persistence.jpa.mappers;
 
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.VeterinaryEstablishmentJpaEntity;
 import jakarta.enterprise.context.ApplicationScoped;
 

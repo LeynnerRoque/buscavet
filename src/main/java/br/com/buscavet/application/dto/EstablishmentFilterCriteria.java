@@ -1,6 +1,6 @@
 package br.com.buscavet.application.dto;
 
-import br.com.buscavet.domain.model.EstablishmentType;
+import br.com.buscavet.domain.model.enums.EstablishmentType;
 
 import java.util.EnumSet;
 import java.util.Locale;

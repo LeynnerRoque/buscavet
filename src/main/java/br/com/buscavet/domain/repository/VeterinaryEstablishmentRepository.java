@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 
 import java.util.List;
 import java.util.Map;

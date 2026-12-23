@@ -1,6 +1,6 @@
 package br.com.buscavet.domain.repository;
 
-import br.com.buscavet.domain.model.ServiceChatMessage;
+import br.com.buscavet.domain.model.templates.ServiceChatMessage;
 
 import java.time.Instant;
 import java.util.List;

@@ -2,7 +2,7 @@ package br.com.buscavet.application.service;
 
 import br.com.buscavet.application.dto.GeocodingResponse;
 import br.com.buscavet.application.exception.LocationNotFoundException;
-import br.com.buscavet.domain.model.GeocodedLocation;
+import br.com.buscavet.domain.model.templates.GeocodedLocation;
 import br.com.buscavet.domain.repository.GeocodingProvider;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;

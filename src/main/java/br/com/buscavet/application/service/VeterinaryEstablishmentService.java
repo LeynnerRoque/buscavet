@@ -2,9 +2,9 @@ package br.com.buscavet.application.service;
 
 import br.com.buscavet.application.dto.EstablishmentFilterCriteria;
 import br.com.buscavet.application.dto.VeterinaryEstablishmentResponse;
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.GeoLocation;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.GeoLocation;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentProvider;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
 import br.com.buscavet.domain.service.DistanceCalculator;

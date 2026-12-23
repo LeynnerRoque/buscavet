@@ -1,7 +1,7 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.VeterinaryEstablishment;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.VeterinaryEstablishment;
 import br.com.buscavet.domain.repository.VeterinaryEstablishmentRepository;
 import br.com.buscavet.infrastructure.persistence.jpa.mappers.VeterinaryEstablishmentMapper;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.VeterinaryEstablishmentJpaEntity;

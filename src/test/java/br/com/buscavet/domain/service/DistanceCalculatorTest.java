@@ -1,7 +1,7 @@
 package br.com.buscavet.domain.service;
 
-import br.com.buscavet.domain.model.GeoBounds;
-import br.com.buscavet.domain.model.GeoLocation;
+import br.com.buscavet.domain.model.templates.GeoBounds;
+import br.com.buscavet.domain.model.templates.GeoLocation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
