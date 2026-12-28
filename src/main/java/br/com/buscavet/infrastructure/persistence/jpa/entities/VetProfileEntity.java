@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -52,6 +53,12 @@ public class VetProfileEntity {
 
     @Column(name = "home_service", nullable = false)
     public boolean homeService;
+
+    @Column(name = "clinic_price", precision = 10, scale = 2)
+    public BigDecimal clinicPrice;
+
+    @Column(name = "home_visit_price", precision = 10, scale = 2)
+    public BigDecimal homeVisitPrice;
 
     @Column(name = "open_24_hours", nullable = false)
     public boolean open24Hours;

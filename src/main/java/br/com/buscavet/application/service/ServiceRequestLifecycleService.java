@@ -9,6 +9,7 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestSummary;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CompleteCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CreateCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReviewResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.TravelSessionResponse;
 import br.com.buscavet.domain.model.enums.AccountRole;
@@ -19,6 +20,7 @@ import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
 import br.com.buscavet.domain.model.enums.ServiceUrgency;
 import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.ServiceRequestEventRepository;
+import br.com.buscavet.domain.repository.ServiceRequestPriceAdjustmentRepository;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
 import br.com.buscavet.domain.repository.ServiceReviewRepository;
 import br.com.buscavet.domain.repository.TutorProfileRepository;
@@ -35,6 +37,8 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -49,7 +53,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @ApplicationScoped
 public class ServiceRequestLifecycleService {
@@ -61,8 +64,6 @@ public class ServiceRequestLifecycleService {
             ServiceRequestStatus.IN_PROGRESS
     );
 
-    private final ConcurrentHashMap<Long, Object> requestLocks = new ConcurrentHashMap<>();
-
     private final ServiceRequestRepository requestRepository;
     private final ServiceRequestEventRepository eventRepository;
     private final VetProfileRepository vetProfileRepository;
@@ -70,6 +71,8 @@ public class ServiceRequestLifecycleService {
     private final TutorProfileRepository tutorProfileRepository;
     private final PetRepository petRepository;
     private final ServiceReviewRepository reviewRepository;
+    private final ServiceRequestPriceAdjustmentRepository priceAdjustmentRepository;
+    private final ServiceRequestPriceAdjustmentService priceAdjustmentService;
     private final ServiceTravelService travelService;
     private final ServiceChatService chatService;
     private final ServiceReviewService reviewService;
@@ -84,6 +87,8 @@ public class ServiceRequestLifecycleService {
             TutorProfileRepository tutorProfileRepository,
             PetRepository petRepository,
             ServiceReviewRepository reviewRepository,
+            ServiceRequestPriceAdjustmentRepository priceAdjustmentRepository,
+            ServiceRequestPriceAdjustmentService priceAdjustmentService,
             ServiceTravelService travelService,
             ServiceChatService chatService,
             ServiceReviewService reviewService,
@@ -95,6 +100,8 @@ public class ServiceRequestLifecycleService {
         this.tutorProfileRepository = tutorProfileRepository;
         this.petRepository = petRepository;
         this.reviewRepository = reviewRepository;
+        this.priceAdjustmentRepository = priceAdjustmentRepository;
+        this.priceAdjustmentService = priceAdjustmentService;
         this.travelService = travelService;
         this.chatService = chatService;
         this.reviewService = reviewService;
@@ -221,11 +228,18 @@ public class ServiceRequestLifecycleService {
             requestedSpecialty = "Clínica Geral";
         }
 
-        // Validate Modality
+        // Validate Modality & Configured Price (never use hardcoded or fictitious default price)
         ServiceModality modality = ServiceModality.fromString(payload.modality());
         if (modality == ServiceModality.HOME_VISIT && !vetProfile.homeService()) {
             throw new BadRequestException("Este profissional realiza apenas atendimentos em clínica/consultório.");
         }
+        BigDecimal contractedPrice = modality == ServiceModality.HOME_VISIT
+                ? vetProfile.homeVisitPrice()
+                : vetProfile.clinicPrice();
+        if (contractedPrice == null || contractedPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("O veterinário ainda não configurou o preço para esta modalidade de atendimento.");
+        }
+        contractedPrice = contractedPrice.setScale(2, RoundingMode.HALF_UP);
 
         // Validate Urgency & Schedule
         ServiceUrgency urgency = ServiceUrgency.fromString(payload.urgency());
@@ -328,14 +342,17 @@ public class ServiceRequestLifecycleService {
                 expiresAt,
                 null,
                 null,
-                180.0,
+                contractedPrice,
+                null,
+                contractedPrice.doubleValue(),
                 ServiceRequestStatus.PENDING,
                 now,
                 0L
         ));
 
         recordEvent(saved.id(), null, ServiceRequestStatus.PENDING, tutorAccountId, AccountRole.TUTOR.name(),
-                tutorAccount.fullName(), "Chamado criado (" + modality.name() + ")");
+                tutorAccount.fullName(),
+                "Chamado criado (" + modality.name() + ") · Valor contratado: " + ServiceRequestPriceAdjustmentService.formatBrl(contractedPrice));
 
         notificationService.notify(
                 vetProfile.accountId(),
@@ -375,9 +392,9 @@ public class ServiceRequestLifecycleService {
                 }
             }
 
-            Double estimatedValue = (payload != null && payload.estimatedValue() != null && payload.estimatedValue() >= 0)
-                    ? payload.estimatedValue()
-                    : req.estimatedValue();
+            // Preserve contracted originalPrice snapshot — never overwrite with arbitrary client-supplied value
+            BigDecimal approvedTotal = priceAdjustmentRepository.sumApprovedAmountByServiceRequestId(req.id());
+            BigDecimal currentApprovedTotal = req.effectiveOriginalPrice().add(approvedTotal).setScale(2, RoundingMode.HALF_UP);
             Instant now = Instant.now();
 
             ServiceRequestItem updated = saveWithOptimisticCheck(new ServiceRequestItem(
@@ -386,7 +403,9 @@ public class ServiceRequestLifecycleService {
                     req.modality(), req.urgency(), req.insuranceName(), req.reason(), req.notes(),
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     confirmedSlot, duration, now, req.startedAt(), req.completedAt(), req.cancelledAt(),
-                    req.expiresAt(), null, null, estimatedValue, targetStatus, req.requestedAt(), req.version()
+                    req.expiresAt(), null, null,
+                    req.originalPrice(), req.finalPrice(), currentApprovedTotal.doubleValue(),
+                    targetStatus, req.requestedAt(), req.version()
             ));
 
             String actorName = vetProfile.nome();
@@ -423,7 +442,7 @@ public class ServiceRequestLifecycleService {
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), req.startedAt(), req.completedAt(),
                     req.cancelledAt(), req.expiresAt(), cleanedReason, req.cancellationReason(),
-                    req.estimatedValue(), ServiceRequestStatus.REJECTED, req.requestedAt(), req.version()
+                    req.originalPrice(), req.finalPrice(), req.estimatedValue(), ServiceRequestStatus.REJECTED, req.requestedAt(), req.version()
             ));
 
             String vetName = resolveVetName(req.vetProfileId());
@@ -468,7 +487,7 @@ public class ServiceRequestLifecycleService {
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), req.startedAt(), req.completedAt(),
                     now, req.expiresAt(), req.rejectionReason(), cleanedReason,
-                    req.estimatedValue(), ServiceRequestStatus.CANCELLED, req.requestedAt(), req.version()
+                    req.originalPrice(), req.finalPrice(), req.estimatedValue(), ServiceRequestStatus.CANCELLED, req.requestedAt(), req.version()
             ));
 
             travelService.terminateIfActive(requestId);
@@ -505,7 +524,7 @@ public class ServiceRequestLifecycleService {
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), now, req.completedAt(),
                     req.cancelledAt(), req.expiresAt(), req.rejectionReason(), req.cancellationReason(),
-                    req.estimatedValue(), ServiceRequestStatus.IN_PROGRESS, req.requestedAt(), req.version()
+                    req.originalPrice(), req.finalPrice(), req.estimatedValue(), ServiceRequestStatus.IN_PROGRESS, req.requestedAt(), req.version()
             ));
 
             String vetName = resolveVetName(req.vetProfileId());
@@ -530,10 +549,27 @@ public class ServiceRequestLifecycleService {
             ServiceRequestItem req = requireVetRequest(vetAccountId, requestId);
             ensureTransitionAllowed(req, ServiceRequestStatus.COMPLETED);
 
+            // Mandatory financial closing rule: cannot complete while any price adjustment is PENDING
+            long pendingAdjustments = priceAdjustmentRepository.countPendingByServiceRequestId(requestId);
+            if (pendingAdjustments > 0) {
+                notificationService.notifyIndependently(
+                        vetAccountId,
+                        NotificationType.CARE_COMPLETION_BLOCKED,
+                        requestId,
+                        "Conclusão bloqueada — acréscimo pendente",
+                        "Não é possível concluir o atendimento #" + requestId + " enquanto houver "
+                                + pendingAdjustments + " acréscimo(s) aguardando decisão do tutor."
+                );
+                throw new ClientErrorException(
+                        "Não é possível concluir o atendimento enquanto houver solicitação de acréscimo pendente de decisão do tutor.",
+                        Response.Status.CONFLICT
+                );
+            }
+
             Instant now = Instant.now();
-            Double finalValue = (payload != null && payload.estimatedValue() != null && payload.estimatedValue() >= 0)
-                    ? payload.estimatedValue()
-                    : req.estimatedValue();
+            BigDecimal basePrice = req.effectiveOriginalPrice();
+            BigDecimal approvedSum = priceAdjustmentRepository.sumApprovedAmountByServiceRequestId(requestId);
+            BigDecimal finalPrice = basePrice.add(approvedSum).setScale(2, RoundingMode.HALF_UP);
 
             ServiceRequestItem updated = saveWithOptimisticCheck(new ServiceRequestItem(
                     req.id(), req.vetProfileId(), req.vetAccountId(), req.tutorAccountId(), req.petId(),
@@ -542,22 +578,31 @@ public class ServiceRequestLifecycleService {
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), req.startedAt(), now,
                     req.cancelledAt(), req.expiresAt(), req.rejectionReason(), req.cancellationReason(),
-                    finalValue, ServiceRequestStatus.COMPLETED, req.requestedAt(), req.version()
+                    basePrice, finalPrice, finalPrice.doubleValue(), ServiceRequestStatus.COMPLETED, req.requestedAt(), req.version()
             ));
 
             travelService.terminateIfActive(requestId);
 
             String vetName = resolveVetName(req.vetProfileId());
             String note = cleanOptional(payload != null ? payload.note() : null, 400);
+            String financialClosingSummary = "Valor final fechado: " + ServiceRequestPriceAdjustmentService.formatBrl(finalPrice)
+                    + " (Base: " + ServiceRequestPriceAdjustmentService.formatBrl(basePrice)
+                    + (approvedSum.compareTo(BigDecimal.ZERO) > 0
+                        ? " + Acréscimos aprovados: " + ServiceRequestPriceAdjustmentService.formatBrl(approvedSum)
+                        : "")
+                    + ").";
+            String closingEventNote = note.isBlank()
+                    ? "Atendimento concluído. " + financialClosingSummary
+                    : note + " · " + financialClosingSummary;
             recordEvent(updated.id(), req.status(), ServiceRequestStatus.COMPLETED, vetAccountId, AccountRole.VETERINARIAN.name(),
-                    vetName, note.isBlank() ? "Atendimento concluído." : note);
+                    vetName, closingEventNote);
 
             notificationService.notify(
                     updated.tutorAccountId(),
                     NotificationType.SERVICE_COMPLETED,
                     updated.id(),
                     "Atendimento concluído",
-                    vetName + " concluiu o atendimento de " + updated.petName() + ". Agora você pode avaliar a experiência."
+                    vetName + " concluiu o atendimento de " + updated.petName() + ". " + financialClosingSummary + " Agora você pode avaliar a experiência."
             );
             notificationService.notify(
                     vetAccountId,
@@ -585,7 +630,7 @@ public class ServiceRequestLifecycleService {
                     req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                     req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), req.startedAt(), req.completedAt(),
                     Instant.now(), req.expiresAt(), req.rejectionReason(), cleanedReason,
-                    req.estimatedValue(), ServiceRequestStatus.NO_SHOW, req.requestedAt(), req.version()
+                    req.originalPrice(), req.finalPrice(), req.estimatedValue(), ServiceRequestStatus.NO_SHOW, req.requestedAt(), req.version()
             ));
 
             travelService.terminateIfActive(requestId);
@@ -665,7 +710,7 @@ public class ServiceRequestLifecycleService {
                 req.serviceRegion(), req.serviceAddress(), req.serviceAccessNotes(), req.serviceLatitude(), req.serviceLongitude(), req.searchLatitude(), req.searchLongitude(),
                 req.scheduledAt(), req.durationMinutes(), req.confirmedAt(), req.startedAt(), req.completedAt(),
                 req.cancelledAt(), req.expiresAt(), req.rejectionReason(), "Prazo de resposta expirado.",
-                req.estimatedValue(), ServiceRequestStatus.EXPIRED, req.requestedAt(), req.version()
+                req.originalPrice(), req.finalPrice(), req.estimatedValue(), ServiceRequestStatus.EXPIRED, req.requestedAt(), req.version()
         ));
         recordEvent(expired.id(), ServiceRequestStatus.PENDING, ServiceRequestStatus.EXPIRED, null, "SYSTEM",
                 "BuscaVet", "Solicitação expirada automaticamente sem resposta.");
@@ -684,10 +729,12 @@ public class ServiceRequestLifecycleService {
             int page,
             int size) {
         long completedCount = all.stream().filter(r -> r.status() == ServiceRequestStatus.COMPLETED).count();
-        double estimatedEarnings = Math.round(all.stream()
+        BigDecimal earningsSum = all.stream()
                 .filter(r -> r.status() == ServiceRequestStatus.COMPLETED)
-                .mapToDouble(r -> r.estimatedValue() != null && r.estimatedValue() > 0 ? r.estimatedValue() : 0.0)
-                .sum() * 100.0) / 100.0;
+                .map(r -> r.finalPrice() != null ? r.finalPrice() : r.effectiveOriginalPrice())
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        double estimatedEarnings = earningsSum.doubleValue();
 
         Map<String, Long> counters = new LinkedHashMap<>();
         counters.put("all", (long) all.size());
@@ -731,7 +778,8 @@ public class ServiceRequestLifecycleService {
         List<ReviewResponse> reviews = req.status() == ServiceRequestStatus.COMPLETED
                 ? reviewService.listForRequest(req.id(), req.petName())
                 : List.of();
-        return new CareRequestDetailResponse(summary, events, travel, reviews);
+        List<PriceAdjustmentResponse> priceAdjustments = priceAdjustmentService.listResponsesForRequest(req, summary.currentApprovedTotal());
+        return new CareRequestDetailResponse(summary, events, travel, reviews, priceAdjustments);
     }
 
     private static final class SummaryLookupCache {
@@ -833,6 +881,14 @@ public class ServiceRequestLifecycleService {
                 ? cache.tutorReputations.computeIfAbsent(req.tutorAccountId(), id -> reviewService.computeReputation(id, AccountRole.TUTOR))
                 : ReputationSummary.empty();
 
+        BigDecimal originalPrice = req.effectiveOriginalPrice();
+        BigDecimal approvedAdjustmentsTotal = priceAdjustmentRepository.sumApprovedAmountByServiceRequestId(req.id());
+        BigDecimal pendingAdjustmentsTotal = priceAdjustmentRepository.sumPendingAmountByServiceRequestId(req.id());
+        long pendingAdjustmentsCount = priceAdjustmentRepository.countPendingByServiceRequestId(req.id());
+        BigDecimal currentApprovedTotal = req.finalPrice() != null
+                ? req.finalPrice()
+                : originalPrice.add(approvedAdjustmentsTotal).setScale(2, RoundingMode.HALF_UP);
+
         return new CareRequestSummary(
                 req.id(),
                 req.vetProfileId(),
@@ -879,7 +935,13 @@ public class ServiceRequestLifecycleService {
                 req.expiresAt(),
                 req.rejectionReason(),
                 req.cancellationReason(),
-                req.estimatedValue(),
+                originalPrice,
+                approvedAdjustmentsTotal,
+                pendingAdjustmentsTotal,
+                currentApprovedTotal,
+                req.finalPrice(),
+                pendingAdjustmentsCount,
+                currentApprovedTotal.doubleValue(),
                 req.requestedAt(),
                 unread,
                 lastMessagePreview,
@@ -1023,7 +1085,7 @@ public class ServiceRequestLifecycleService {
     }
 
     private Object lockFor(long requestId) {
-        return requestLocks.computeIfAbsent(requestId, k -> new Object());
+        return priceAdjustmentService.lockFor(requestId);
     }
 
     private static Instant parseIsoInstant(String raw) {

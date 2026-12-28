@@ -9,6 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -115,6 +116,12 @@ public class ServiceRequestEntity {
 
     @Column(name = "cancellation_reason", length = 400)
     public String cancellationReason;
+
+    @Column(name = "original_price", precision = 10, scale = 2)
+    public BigDecimal originalPrice;
+
+    @Column(name = "final_price", precision = 10, scale = 2)
+    public BigDecimal finalPrice;
 
     @Column(name = "estimated_value")
     public Double estimatedValue;

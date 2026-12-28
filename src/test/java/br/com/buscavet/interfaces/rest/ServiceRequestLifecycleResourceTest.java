@@ -62,6 +62,8 @@ class ServiceRequestLifecycleResourceTest {
                         Map.entry("acceptsInsurance", true),
                         Map.entry("insurances", List.of("Petlove Saúde")),
                         Map.entry("homeService", homeService),
+                        Map.entry("clinicPrice", 100.00),
+                        Map.entry("homeVisitPrice", homeService ? 200.00 : 100.00),
                         Map.entry("open24Hours", true),
                         Map.entry("weeklySchedule", List.of()),
                         Map.entry("latitude", -23.55052),

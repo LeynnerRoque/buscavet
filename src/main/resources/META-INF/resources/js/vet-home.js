@@ -10,18 +10,7 @@ import { NotificationBellView } from "./ui/NotificationBellView.js";
 import { createIcon } from "./ui/Icons.js";
 import { compressAvatarFile } from "./ui/ImageResizer.js";
 import { createStarDisplay, createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
-
-const SPECIALTIES = [
-    "Clínica Geral",
-    "Cirurgia",
-    "Emergência",
-    "Animais Silvestres",
-    "Animais Exóticos",
-    "Internação",
-    "Dermatologia",
-    "Ortopedia",
-    "Odontologia"
-];
+import { validateSpecialtyInput, parsePositivePrice, formatBrl } from "./ui/CarePricingHelpers.js";
 
 const DAYS = [
     { key: "MONDAY", label: "Segunda-feira" },
@@ -72,6 +61,8 @@ class VetHomeController {
         this.i18n = new I18nService();
         this.careApi = new CareApiService();
 
+        this.specialties = [];
+        this.editingSpecialtyIndex = -1;
         this.insurances = [];
         this.existingProfile = null;
         this.currentUser = null;
@@ -93,6 +84,14 @@ class VetHomeController {
         this.messageEl = document.querySelector("#vet-home-message");
         this.requestsFeedbackEl = document.querySelector("#vet-requests-feedback");
         this.deleteBtn = document.querySelector("#delete-profile-btn");
+        this.specialtyInput = document.querySelector("#specialty-input");
+        this.addSpecialtyBtn = document.querySelector("#add-specialty-btn");
+        this.cancelSpecialtyEditBtn = document.querySelector("#cancel-specialty-edit-btn");
+        this.specialtyFeedbackEl = document.querySelector("#specialty-feedback");
+        this.specialtyTagsEl = document.querySelector("#specialty-tags");
+        this.clinicPriceInput = document.querySelector("#vet-clinic-price");
+        this.homeVisitPriceWrap = document.querySelector("#vet-home-visit-price-wrap");
+        this.homeVisitPriceInput = document.querySelector("#vet-home-visit-price");
         this.insuranceBox = document.querySelector("#insurance-box");
         this.insuranceInput = document.querySelector("#insurance-input");
         this.insuranceTagsEl = document.querySelector("#insurance-tags");
@@ -228,6 +227,7 @@ class VetHomeController {
             }
             if (meta.changedKeys.includes("language")) {
                 this.i18n.setLanguage(prefs.language).then(() => {
+                    this.renderSpecialties();
                     this.renderRequestsAndMetrics();
                     this.loadConversations();
                     this.loadReviews();
@@ -239,6 +239,7 @@ class VetHomeController {
         this.renderSpecialties();
         this.populateSpecialtyFilter();
         this.renderScheduleRows();
+        this.syncModalityPricingInputs();
         this.bindEvents();
         this.bootstrap();
     }
@@ -298,34 +299,155 @@ class VetHomeController {
     }
 
     renderSpecialties() {
-        const container = document.querySelector("#specialty-options");
-        container.replaceChildren();
-        SPECIALTIES.forEach((spec) => {
-            const label = document.createElement("label");
-            label.className = "specialty-option";
-            const cb = document.createElement("input");
-            cb.type = "checkbox";
-            cb.name = "especialidades";
-            cb.value = spec;
-            const span = document.createElement("span");
-            span.textContent = spec;
-            label.append(cb, span);
-            container.append(label);
+        if (!this.specialtyTagsEl) return;
+        this.specialtyTagsEl.replaceChildren();
+        if (this.specialties.length === 0) {
+            const emptyHint = document.createElement("p");
+            emptyHint.className = "settings-hint";
+            emptyHint.textContent = this.t("vetHome.specialtiesEmpty");
+            this.specialtyTagsEl.append(emptyHint);
+            return;
+        }
+        this.specialties.forEach((spec, idx) => {
+            const chip = document.createElement("span");
+            chip.className = `specialty insurance-chip specialty-editable-chip${this.editingSpecialtyIndex === idx ? " is-editing" : ""}`;
+            const textSpan = document.createElement("span");
+            textSpan.textContent = spec;
+            chip.append(textSpan);
+
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "remove-chip-btn";
+            editBtn.setAttribute("aria-label", this.t("vetHome.editSpecialtyAria", { name: spec }));
+            editBtn.title = this.t("common.edit");
+            editBtn.append(createIcon("edit", { size: 12 }));
+            editBtn.addEventListener("click", () => this.startEditSpecialty(idx));
+
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "remove-chip-btn";
+            removeBtn.setAttribute("aria-label", this.t("vetHome.removeSpecialtyAria", { name: spec }));
+            removeBtn.title = this.t("common.remove");
+            removeBtn.append(createIcon("x", { size: 12 }));
+            removeBtn.addEventListener("click", () => {
+                if (this.editingSpecialtyIndex === idx) {
+                    this.cancelEditSpecialty();
+                } else if (this.editingSpecialtyIndex > idx) {
+                    this.editingSpecialtyIndex -= 1;
+                }
+                this.specialties.splice(idx, 1);
+                if (this.specialtyFeedbackEl) this.specialtyFeedbackEl.textContent = "";
+                this.renderSpecialties();
+                this.populateSpecialtyFilter();
+            });
+
+            chip.append(editBtn, removeBtn);
+            this.specialtyTagsEl.append(chip);
         });
+    }
+
+    startEditSpecialty(index) {
+        if (index < 0 || index >= this.specialties.length) return;
+        this.editingSpecialtyIndex = index;
+        if (this.specialtyInput) {
+            this.specialtyInput.value = this.specialties[index];
+            this.specialtyInput.focus();
+        }
+        if (this.addSpecialtyBtn) {
+            this.addSpecialtyBtn.textContent = this.t("vetHome.saveSpecialtyEdit");
+        }
+        if (this.cancelSpecialtyEditBtn) {
+            this.cancelSpecialtyEditBtn.hidden = false;
+        }
+        if (this.specialtyFeedbackEl) this.specialtyFeedbackEl.textContent = "";
+        this.renderSpecialties();
+    }
+
+    cancelEditSpecialty() {
+        this.editingSpecialtyIndex = -1;
+        if (this.specialtyInput) this.specialtyInput.value = "";
+        if (this.addSpecialtyBtn) {
+            this.addSpecialtyBtn.textContent = this.t("vetHome.addSpecialty");
+        }
+        if (this.cancelSpecialtyEditBtn) {
+            this.cancelSpecialtyEditBtn.hidden = true;
+        }
+        if (this.specialtyFeedbackEl) this.specialtyFeedbackEl.textContent = "";
+        this.renderSpecialties();
+    }
+
+    handleAddOrSaveSpecialty() {
+        if (!this.specialtyInput) return;
+        const result = validateSpecialtyInput(this.specialtyInput.value, this.specialties, this.editingSpecialtyIndex);
+        if (!result.ok) {
+            if (this.specialtyFeedbackEl) {
+                const msgMap = {
+                    empty: this.t("vetHome.specialtyErrorEmpty"),
+                    too_long: this.t("vetHome.specialtyErrorLength"),
+                    max_items: this.t("vetHome.specialtyErrorMax"),
+                    duplicate: this.t("vetHome.specialtyErrorDuplicate")
+                };
+                this.specialtyFeedbackEl.classList.remove("is-success");
+                this.specialtyFeedbackEl.textContent = msgMap[result.reason] || this.t("vetHome.specialtyErrorEmpty");
+            }
+            this.specialtyInput.focus();
+            return;
+        }
+
+        if (this.editingSpecialtyIndex >= 0) {
+            this.specialties[this.editingSpecialtyIndex] = result.value;
+            this.cancelEditSpecialty();
+        } else {
+            this.specialties.push(result.value);
+            this.specialtyInput.value = "";
+            if (this.specialtyFeedbackEl) this.specialtyFeedbackEl.textContent = "";
+            this.renderSpecialties();
+        }
+        this.populateSpecialtyFilter();
+        this.specialtyInput.focus();
+    }
+
+    syncModalityPricingInputs() {
+        const homeEnabled = this.form?.querySelector('input[name="homeService"]:checked')?.value === "true";
+        if (this.homeVisitPriceWrap) {
+            this.homeVisitPriceWrap.hidden = !homeEnabled;
+        }
+        if (this.homeVisitPriceInput) {
+            this.homeVisitPriceInput.required = homeEnabled;
+            if (!homeEnabled) {
+                this.homeVisitPriceInput.value = "";
+            }
+        }
     }
 
     populateSpecialtyFilter() {
         const select = document.querySelector("#vet-req-specialty-filter");
         if (!select) return;
+        const previous = select.value || "ALL";
         const firstOption = select.querySelector('option[value="ALL"]');
         select.replaceChildren();
         if (firstOption) select.append(firstOption);
-        SPECIALTIES.forEach((spec) => {
+
+        const seen = new Map();
+        const addOption = (raw) => {
+            const clean = String(raw || "").trim();
+            if (!clean) return;
+            const key = clean.toLowerCase();
+            if (!seen.has(key)) seen.set(key, clean);
+        };
+        this.specialties.forEach(addOption);
+        (this.existingProfile?.especialidades || []).forEach(addOption);
+        (this.requests || []).forEach((r) => addOption(r.specialty));
+
+        [...seen.values()].sort((a, b) => a.localeCompare(b)).forEach((spec) => {
             const opt = document.createElement("option");
             opt.value = spec;
             opt.textContent = spec;
             select.append(opt);
         });
+        if ([...select.options].some((o) => o.value === previous)) {
+            select.value = previous;
+        }
     }
 
     renderScheduleRows() {
@@ -519,6 +641,22 @@ class VetHomeController {
             this.syncPhotoPreview();
         });
 
+        this.addSpecialtyBtn?.addEventListener("click", () => this.handleAddOrSaveSpecialty());
+        this.cancelSpecialtyEditBtn?.addEventListener("click", () => this.cancelEditSpecialty());
+        this.specialtyInput?.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                this.handleAddOrSaveSpecialty();
+            } else if (event.key === "Escape" && this.editingSpecialtyIndex >= 0) {
+                event.preventDefault();
+                this.cancelEditSpecialty();
+            }
+        });
+
+        this.form.querySelectorAll('input[name="homeService"]').forEach((radio) => {
+            radio.addEventListener("change", () => this.syncModalityPricingInputs());
+        });
+
         this.form.querySelectorAll('input[name="acceptsInsurance"]').forEach((radio) => {
             radio.addEventListener("change", () => {
                 const accepts = this.form.querySelector('input[name="acceptsInsurance"]:checked')?.value === "true";
@@ -639,6 +777,7 @@ class VetHomeController {
 
     async bootstrap() {
         await this.i18n.init(this.preferences.get("language"));
+        this.renderSpecialties();
 
         let meRes;
         try {
@@ -714,10 +853,10 @@ class VetHomeController {
         this.photoDataUrl = profile.photoUrl || this.currentUser?.photoUrl || null;
         this.syncPhotoPreview();
 
-        const specs = new Set(profile.especialidades || []);
-        this.form.querySelectorAll('input[name="especialidades"]').forEach((cb) => {
-            cb.checked = specs.has(cb.value);
-        });
+        this.specialties = Array.isArray(profile.especialidades) ? [...profile.especialidades] : [];
+        this.editingSpecialtyIndex = -1;
+        this.renderSpecialties();
+        this.populateSpecialtyFilter();
 
         this.form.querySelector(`input[name="acceptsInsurance"][value="${Boolean(profile.acceptsInsurance)}"]`).checked = true;
         this.insuranceBox.hidden = !profile.acceptsInsurance;
@@ -725,6 +864,13 @@ class VetHomeController {
         this.renderInsurances();
 
         this.form.querySelector(`input[name="homeService"][value="${Boolean(profile.homeService)}"]`).checked = true;
+        if (this.clinicPriceInput) {
+            this.clinicPriceInput.value = profile.clinicPrice != null ? Number(profile.clinicPrice).toFixed(2) : "";
+        }
+        if (this.homeVisitPriceInput) {
+            this.homeVisitPriceInput.value = profile.homeVisitPrice != null ? Number(profile.homeVisitPrice).toFixed(2) : "";
+        }
+        this.syncModalityPricingInputs();
 
         const scheduleMode = profile.open24Hours ? "24h" : "custom";
         this.form.querySelector(`input[name="scheduleMode"][value="${scheduleMode}"]`).checked = true;
@@ -749,7 +895,9 @@ class VetHomeController {
         const acceptsInsurance = this.form.querySelector('input[name="acceptsInsurance"]:checked')?.value === "true";
         const homeService = this.form.querySelector('input[name="homeService"]:checked')?.value === "true";
         const open24Hours = this.form.querySelector('input[name="scheduleMode"]:checked')?.value === "24h";
-        const especialidades = [...this.form.querySelectorAll('input[name="especialidades"]:checked')].map((el) => el.value);
+        const especialidades = [...this.specialties];
+        const clinicPrice = parsePositivePrice(this.clinicPriceInput?.value);
+        const homeVisitPrice = homeService ? parsePositivePrice(this.homeVisitPriceInput?.value) : null;
 
         const weeklySchedule = open24Hours ? [] : [...this.scheduleGridEl.querySelectorAll(".schedule-day-row")].map((row) => ({
             dayOfWeek: row.dataset.day,
@@ -769,6 +917,8 @@ class VetHomeController {
             acceptsInsurance,
             insurances: acceptsInsurance ? this.insurances : [],
             homeService,
+            clinicPrice,
+            homeVisitPrice,
             open24Hours,
             weeklySchedule,
             latitude: Number(document.querySelector("#vet-latitude").value),
@@ -779,9 +929,29 @@ class VetHomeController {
     async handleSaveProfile(event) {
         event.preventDefault();
         this.messageEl.classList.remove("is-success");
-        this.messageEl.textContent = this.t("vetHome.savingProfile");
+
+        // Flush pending specialty text if the user typed one and forgot to click Add
+        if (this.specialtyInput && this.specialtyInput.value.trim()) {
+            this.handleAddOrSaveSpecialty();
+            if (this.specialtyFeedbackEl?.textContent) {
+                return;
+            }
+        }
 
         const payload = this.collectFormPayload();
+        if (payload.clinicPrice === null) {
+            this.messageEl.textContent = this.t("vetHome.clinicPriceRequired");
+            this.clinicPriceInput?.focus();
+            return;
+        }
+        if (payload.homeService && payload.homeVisitPrice === null) {
+            this.messageEl.textContent = this.t("vetHome.homeVisitPriceRequired");
+            this.homeVisitPriceInput?.focus();
+            return;
+        }
+
+        this.messageEl.textContent = this.t("vetHome.savingProfile");
+
         const res = await fetch("/api/vet-portal/me/profile", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -797,6 +967,9 @@ class VetHomeController {
 
         const saved = await res.json();
         this.existingProfile = saved;
+        this.specialties = Array.isArray(saved.especialidades) ? [...saved.especialidades] : [];
+        this.renderSpecialties();
+        this.populateSpecialtyFilter();
         this.photoDataUrl = saved.photoUrl || null;
         this.syncPhotoPreview();
         this.deleteBtn.hidden = false;
@@ -1011,6 +1184,15 @@ class VetHomeController {
         const locSummary = [distPart, addrLabel].filter(Boolean).join(" · ");
         if (locSummary) {
             chips.append(makeChip("map-pin", locSummary));
+        }
+        const displayPrice = req.finalPrice != null ? req.finalPrice : (req.currentApprovedTotal ?? req.originalPrice);
+        if (displayPrice != null && Number(displayPrice) > 0) {
+            chips.append(makeChip("wallet", formatBrl(displayPrice)));
+        }
+        if (Number(req.pendingAdjustmentsCount || 0) > 0) {
+            const pendingChip = makeChip("alert-circle", this.t("pricing.pendingBadgeCount", { count: req.pendingAdjustmentsCount }));
+            pendingChip.classList.add("is-warning");
+            chips.append(pendingChip);
         }
 
         details.append(chips);

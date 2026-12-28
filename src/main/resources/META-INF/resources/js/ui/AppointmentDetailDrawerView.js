@@ -2,6 +2,7 @@ import { FocusTrap } from "./FocusTrap.js";
 import { MapConfig } from "../config/MapConfig.js";
 import { createIcon } from "./Icons.js";
 import { createStarDisplay, createStarRatingInput, createInlineRatingBadge, getRatingScaleMeta } from "./StarRatingComponent.js";
+import { formatBrl, parsePositivePrice, roundMoney } from "./CarePricingHelpers.js";
 
 export class AppointmentDetailDrawerView {
     constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen, onOpenChat, onLoaded, onClosed }) {
@@ -28,6 +29,8 @@ export class AppointmentDetailDrawerView {
         this.routeAbortController = null;
         this.feedbackText = "";
         this.feedbackSuccess = false;
+        this.adjustmentFormOpen = false;
+        this.adjustmentDraft = { amount: "", description: "", justification: "", error: "", submitting: false };
 
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
         this.closeBtn?.addEventListener("click", () => this.close());
@@ -52,6 +55,8 @@ export class AppointmentDetailDrawerView {
         this.onBeforeOpen?.();
         this.requestId = requestId;
         this.feedbackText = "";
+        this.adjustmentFormOpen = false;
+        this.adjustmentDraft = { amount: "", description: "", justification: "", error: "", submitting: false };
         this.destroyTravelMap();
 
         this.drawer.classList.add("is-open");
@@ -142,9 +147,17 @@ export class AppointmentDetailDrawerView {
             const prevReq = this.detail?.request;
             const prevTravel = this.detail?.travel;
             const prevReviewCount = this.detail?.reviews?.length ?? 0;
+            const prevAdjList = Array.isArray(this.detail?.priceAdjustments) ? this.detail.priceAdjustments : [];
+            const nextAdjList = Array.isArray(freshDetail?.priceAdjustments) ? freshDetail.priceAdjustments : [];
+            const prevAdjSig = prevAdjList.map((a) => `${a.id}:${a.status}`).join(",");
+            const nextAdjSig = nextAdjList.map((a) => `${a.id}:${a.status}`).join(",");
 
             const changed = prevReq?.status !== freshDetail?.request?.status
                 || prevReq?.unreadMessages !== freshDetail?.request?.unreadMessages
+                || prevReq?.pendingAdjustmentsCount !== freshDetail?.request?.pendingAdjustmentsCount
+                || prevReq?.currentApprovedTotal !== freshDetail?.request?.currentApprovedTotal
+                || prevReq?.finalPrice !== freshDetail?.request?.finalPrice
+                || prevAdjSig !== nextAdjSig
                 || prevTravel?.status !== freshDetail?.travel?.status
                 || prevTravel?.lastUpdatedAt !== freshDetail?.travel?.lastUpdatedAt
                 || prevTravel?.estimatedDurationMinutes !== freshDetail?.travel?.estimatedDurationMinutes
@@ -153,7 +166,7 @@ export class AppointmentDetailDrawerView {
                 || prevReviewCount !== (freshDetail?.reviews?.length ?? 0);
 
             this.detail = freshDetail;
-            if (changed) {
+            if (changed && !this.adjustmentFormOpen) {
                 this.render();
                 this.onUpdated?.();
             }
@@ -190,6 +203,7 @@ export class AppointmentDetailDrawerView {
         const travel = this.detail.travel;
         const events = Array.isArray(this.detail.events) ? this.detail.events : [];
         const reviews = Array.isArray(this.detail.reviews) ? this.detail.reviews : [];
+        const priceAdjustments = Array.isArray(this.detail.priceAdjustments) ? this.detail.priceAdjustments : [];
 
         // Header block
         const header = document.createElement("div");
@@ -276,6 +290,9 @@ export class AppointmentDetailDrawerView {
         // Role-specific lifecycle actions
         const actionsSection = this.buildActionsSection(req);
         if (actionsSection) this.contentEl.append(actionsSection);
+
+        // Financial summary & price adjustments section (shared between Tutor and Veterinarian)
+        this.contentEl.append(this.buildFinancialSection(req, priceAdjustments));
 
         // Travel section (HOME_VISIT only when travel session exists)
         if (req.modality === "HOME_VISIT" && travel) {
@@ -391,15 +408,31 @@ export class AppointmentDetailDrawerView {
                 });
                 actions.append(startBtn, noShowBtn, cancelBtn);
             } else if (req.status === "IN_PROGRESS") {
+                const pendingAdj = Number(req.pendingAdjustmentsCount || 0);
                 const completeBtn = document.createElement("button");
                 completeBtn.type = "button";
                 completeBtn.className = "submit-button vet-icon-btn";
+                completeBtn.disabled = pendingAdj > 0;
+                if (pendingAdj > 0) {
+                    completeBtn.title = this.t("pricing.completionBlockedTooltip");
+                }
                 completeBtn.append(createIcon("check", { size: 15 }), document.createTextNode(this.t("care.actionCompleteCare")));
                 completeBtn.addEventListener("click", () => {
+                    if (pendingAdj > 0) return;
                     const note = window.prompt(this.t("care.completeNotePrompt")) || "";
                     runAction(() => this.api.completeCare(req.id, { note }), "care.completedSuccess");
                 });
                 actions.append(completeBtn);
+                if (pendingAdj > 0) {
+                    const blockedBanner = document.createElement("p");
+                    blockedBanner.className = "care-completion-blocked-banner";
+                    blockedBanner.setAttribute("role", "alert");
+                    blockedBanner.append(
+                        createIcon("alert-circle", { size: 15 }),
+                        document.createTextNode(this.t("pricing.completionBlockedWarning", { count: pendingAdj }))
+                    );
+                    box.append(blockedBanner);
+                }
             }
         } else if (this.viewerRole === "TUTOR") {
             if (req.status === "PENDING" || req.status === "ACCEPTED" || req.status === "SCHEDULED") {
@@ -417,6 +450,355 @@ export class AppointmentDetailDrawerView {
 
         if (actions.childElementCount === 0) return null;
         box.append(actions);
+        return box;
+    }
+
+    buildFinancialSection(req, adjustments) {
+        const box = document.createElement("section");
+        box.className = "care-section-box care-financial-section";
+
+        const headRow = document.createElement("div");
+        headRow.className = "travel-section-head";
+        const title = document.createElement("h3");
+        title.className = "travel-section-title";
+        title.append(createIcon("wallet", { size: 17 }), document.createTextNode(this.t("pricing.sectionTitle")));
+        headRow.append(title);
+
+        const isCompleted = req.status === "COMPLETED";
+        const isOpenForAdjustments = ["ACCEPTED", "SCHEDULED", "IN_PROGRESS"].includes(req.status);
+        const pendingCount = Number(req.pendingAdjustmentsCount || 0);
+
+        if (isCompleted) {
+            const closedPill = document.createElement("span");
+            closedPill.className = "care-adjustment-status is-approved";
+            closedPill.textContent = this.t("pricing.finalClosedBadge");
+            headRow.append(closedPill);
+        } else if (pendingCount > 0) {
+            const pendingPill = document.createElement("span");
+            pendingPill.className = "care-adjustment-status is-pending";
+            pendingPill.textContent = this.t("pricing.pendingBadgeCount", { count: pendingCount });
+            headRow.append(pendingPill);
+        }
+        box.append(headRow);
+
+        const originalPrice = Number(req.originalPrice ?? req.estimatedValue ?? 0);
+        const approvedTotal = Number(req.approvedAdjustmentsTotal ?? 0);
+        const pendingTotal = Number(req.pendingAdjustmentsTotal ?? 0);
+        const currentTotal = Number(req.finalPrice ?? req.currentApprovedTotal ?? (originalPrice + approvedTotal));
+
+        const summaryGrid = document.createElement("div");
+        summaryGrid.className = "care-financial-grid";
+
+        const addMetric = (label, value, extraClass = "") => {
+            const row = document.createElement("div");
+            row.className = `care-financial-row${extraClass ? ` ${extraClass}` : ""}`;
+            const k = document.createElement("span");
+            k.textContent = label;
+            const v = document.createElement("strong");
+            v.textContent = value;
+            row.append(k, v);
+            summaryGrid.append(row);
+        };
+
+        addMetric(this.t("pricing.originalPriceLabel"), formatBrl(originalPrice));
+        addMetric(this.t("pricing.approvedAdjustmentsLabel"), approvedTotal > 0 ? `+ ${formatBrl(approvedTotal)}` : formatBrl(0));
+        if (pendingCount > 0) {
+            addMetric(this.t("pricing.pendingAdjustmentsLabel"), `+ ${formatBrl(pendingTotal)}`, "is-pending-row");
+        }
+        addMetric(
+            isCompleted ? this.t("pricing.finalPriceLabel") : this.t("pricing.currentApprovedTotalLabel"),
+            formatBrl(currentTotal),
+            "care-financial-total-row"
+        );
+        box.append(summaryGrid);
+
+        const scopeNote = document.createElement("p");
+        scopeNote.className = "settings-hint";
+        scopeNote.textContent = isCompleted
+            ? this.t("pricing.immutableClosedHint")
+            : this.t("pricing.contractedScopeHint");
+        box.append(scopeNote);
+
+        // Veterinarian action: request new price adjustment while appointment is open
+        if (this.viewerRole === "VETERINARIAN" && isOpenForAdjustments) {
+            if (!this.adjustmentFormOpen) {
+                const openFormBtn = document.createElement("button");
+                openFormBtn.type = "button";
+                openFormBtn.className = "text-button vet-icon-btn care-request-adjustment-btn";
+                openFormBtn.append(createIcon("plus", { size: 15 }), document.createTextNode(this.t("pricing.requestAdjustmentButton")));
+                openFormBtn.addEventListener("click", () => {
+                    this.adjustmentFormOpen = true;
+                    this.adjustmentDraft = { amount: "", description: "", justification: "", error: "", submitting: false };
+                    this.render();
+                });
+                box.append(openFormBtn);
+            } else {
+                const form = document.createElement("form");
+                form.className = "vet-form care-adjustment-form";
+
+                const formHeading = document.createElement("p");
+                formHeading.className = "settings-field-label";
+                formHeading.textContent = this.t("pricing.formTitle");
+                form.append(formHeading);
+
+                const amountLabel = document.createElement("label");
+                amountLabel.textContent = this.t("pricing.amountLabel");
+                const amountInput = document.createElement("input");
+                amountInput.type = "number";
+                amountInput.min = "0.01";
+                amountInput.max = "999999.99";
+                amountInput.step = "0.01";
+                amountInput.required = true;
+                amountInput.placeholder = "80.00";
+                amountInput.value = this.adjustmentDraft.amount;
+                amountLabel.append(amountInput);
+
+                const descLabel = document.createElement("label");
+                descLabel.textContent = this.t("pricing.descriptionLabel");
+                const descArea = document.createElement("textarea");
+                descArea.rows = 2;
+                descArea.required = true;
+                descArea.maxLength = 500;
+                descArea.placeholder = this.t("pricing.descriptionPlaceholder");
+                descArea.value = this.adjustmentDraft.description;
+                descLabel.append(descArea);
+
+                const justLabel = document.createElement("label");
+                justLabel.textContent = this.t("pricing.justificationLabel");
+                const justArea = document.createElement("textarea");
+                justArea.rows = 2;
+                justArea.required = true;
+                justArea.maxLength = 600;
+                justArea.placeholder = this.t("pricing.justificationPlaceholder");
+                justArea.value = this.adjustmentDraft.justification;
+                justLabel.append(justArea);
+
+                const previewBox = document.createElement("div");
+                previewBox.className = "care-adjustment-preview";
+                const updatePreview = () => {
+                    const parsed = parsePositivePrice(amountInput.value);
+                    const nextTotal = parsed != null ? roundMoney(currentTotal + parsed) : currentTotal;
+                    previewBox.textContent = parsed != null
+                        ? this.t("pricing.previewTotalText", {
+                            current: formatBrl(currentTotal),
+                            added: formatBrl(parsed),
+                            next: formatBrl(nextTotal)
+                        })
+                        : this.t("pricing.previewTotalEmpty", { current: formatBrl(currentTotal) });
+                };
+                updatePreview();
+
+                amountInput.addEventListener("input", () => {
+                    this.adjustmentDraft.amount = amountInput.value;
+                    updatePreview();
+                });
+                descArea.addEventListener("input", () => {
+                    this.adjustmentDraft.description = descArea.value;
+                });
+                justArea.addEventListener("input", () => {
+                    this.adjustmentDraft.justification = justArea.value;
+                });
+
+                const errP = document.createElement("p");
+                errP.className = "drawer-message";
+                errP.setAttribute("role", "status");
+                errP.setAttribute("aria-live", "polite");
+                errP.textContent = this.adjustmentDraft.error || "";
+
+                const formActions = document.createElement("div");
+                formActions.className = "care-actions-row";
+
+                const submitBtn = document.createElement("button");
+                submitBtn.type = "submit";
+                submitBtn.className = "submit-button vet-icon-btn";
+                submitBtn.disabled = this.adjustmentDraft.submitting;
+                submitBtn.append(createIcon("send", { size: 14 }), document.createTextNode(this.t("pricing.sendAdjustmentButton")));
+
+                const cancelBtn = document.createElement("button");
+                cancelBtn.type = "button";
+                cancelBtn.className = "text-button";
+                cancelBtn.textContent = this.t("common.cancel");
+                cancelBtn.addEventListener("click", () => {
+                    this.adjustmentFormOpen = false;
+                    this.render();
+                });
+
+                formActions.append(submitBtn, cancelBtn);
+                form.append(amountLabel, descLabel, justLabel, previewBox, errP, formActions);
+
+                form.addEventListener("submit", async (event) => {
+                    event.preventDefault();
+                    const parsedAmount = parsePositivePrice(amountInput.value);
+                    const desc = descArea.value.trim();
+                    const just = justArea.value.trim();
+
+                    if (parsedAmount === null) {
+                        this.adjustmentDraft.error = this.t("pricing.errorInvalidAmount");
+                        errP.textContent = this.adjustmentDraft.error;
+                        amountInput.focus();
+                        return;
+                    }
+                    if (desc.length < 3) {
+                        this.adjustmentDraft.error = this.t("pricing.errorDescriptionRequired");
+                        errP.textContent = this.adjustmentDraft.error;
+                        descArea.focus();
+                        return;
+                    }
+                    if (just.length < 3) {
+                        this.adjustmentDraft.error = this.t("pricing.errorJustificationRequired");
+                        errP.textContent = this.adjustmentDraft.error;
+                        justArea.focus();
+                        return;
+                    }
+
+                    this.adjustmentDraft.submitting = true;
+                    this.adjustmentDraft.error = "";
+                    submitBtn.disabled = true;
+                    try {
+                        await this.api.requestPriceAdjustment(req.id, {
+                            amount: parsedAmount,
+                            description: desc,
+                            justification: just
+                        });
+                        this.adjustmentFormOpen = false;
+                        this.feedbackSuccess = true;
+                        this.feedbackText = this.t("pricing.adjustmentRequestedSuccess");
+                        await this.reloadAll();
+                        this.onUpdated?.();
+                    } catch (err) {
+                        this.adjustmentDraft.submitting = false;
+                        this.adjustmentDraft.error = err.message || this.t("care.actionError");
+                        errP.textContent = this.adjustmentDraft.error;
+                        submitBtn.disabled = false;
+                    }
+                });
+
+                box.append(form);
+            }
+        }
+
+        // Adjustments list / full financial history
+        if (adjustments.length > 0) {
+            const listTitle = document.createElement("p");
+            listTitle.className = "settings-field-label care-adjustments-heading";
+            listTitle.textContent = this.t("pricing.adjustmentsHistoryTitle");
+            box.append(listTitle);
+
+            const list = document.createElement("div");
+            list.className = "care-adjustments-list";
+
+            adjustments.forEach((adj) => {
+                const statusKey = String(adj.status || "PENDING").toLowerCase();
+                const card = document.createElement("article");
+                card.className = `care-adjustment-card is-${statusKey}`;
+
+                const top = document.createElement("div");
+                top.className = "request-card-top";
+                const amtEl = document.createElement("strong");
+                amtEl.className = "care-adjustment-amount";
+                amtEl.textContent = `+ ${formatBrl(adj.amount)}`;
+
+                const stPill = document.createElement("span");
+                stPill.className = `care-adjustment-status is-${statusKey}`;
+                stPill.textContent = this.t(`pricing.status.${adj.status}`);
+                top.append(amtEl, stPill);
+
+                const metaLine = document.createElement("p");
+                metaLine.className = "settings-hint";
+                metaLine.textContent = this.t("pricing.requestedByMeta", {
+                    vet: adj.requestedByVetName || req.vetName || "Veterinário",
+                    date: this.formatDate(adj.requestedAt)
+                });
+
+                const descBlock = document.createElement("p");
+                descBlock.className = "care-adjustment-text";
+                const descStrong = document.createElement("strong");
+                descStrong.textContent = `${this.t("pricing.descriptionShort")}: `;
+                descBlock.append(descStrong, document.createTextNode(adj.description || "—"));
+
+                const justBlock = document.createElement("p");
+                justBlock.className = "care-adjustment-text";
+                const justStrong = document.createElement("strong");
+                justStrong.textContent = `${this.t("pricing.justificationShort")}: `;
+                justBlock.append(justStrong, document.createTextNode(adj.justification || "—"));
+
+                card.append(top, metaLine, descBlock, justBlock);
+
+                if (adj.status === "PENDING") {
+                    const previewLine = document.createElement("p");
+                    previewLine.className = "care-adjustment-preview-line";
+                    const ifApprovedTotal = roundMoney(currentTotal + Number(adj.amount || 0));
+                    previewLine.textContent = this.t("pricing.itemPreviewTotal", {
+                        total: formatBrl(ifApprovedTotal)
+                    });
+                    card.append(previewLine);
+
+                    if (this.viewerRole === "TUTOR" && isOpenForAdjustments) {
+                        const decisionRow = document.createElement("div");
+                        decisionRow.className = "care-actions-row";
+
+                        const approveBtn = document.createElement("button");
+                        approveBtn.type = "button";
+                        approveBtn.className = "submit-button vet-icon-btn";
+                        approveBtn.append(createIcon("check", { size: 15 }), document.createTextNode(this.t("pricing.approveButton")));
+
+                        const rejectBtn = document.createElement("button");
+                        rejectBtn.type = "button";
+                        rejectBtn.className = "danger-button vet-icon-btn";
+                        rejectBtn.append(createIcon("x", { size: 15 }), document.createTextNode(this.t("pricing.rejectButton")));
+
+                        const runDecision = async (actionFn, successKey) => {
+                            approveBtn.disabled = true;
+                            rejectBtn.disabled = true;
+                            try {
+                                await actionFn();
+                                this.feedbackSuccess = true;
+                                this.feedbackText = this.t(successKey);
+                                await this.reloadAll();
+                                this.onUpdated?.();
+                            } catch (err) {
+                                this.feedbackSuccess = false;
+                                this.feedbackText = err.message || this.t("care.actionError");
+                                this.render();
+                            }
+                        };
+
+                        approveBtn.addEventListener("click", () => runDecision(
+                            () => this.api.approvePriceAdjustment(req.id, adj.id),
+                            "pricing.approvedSuccess"
+                        ));
+                        rejectBtn.addEventListener("click", () => runDecision(
+                            () => this.api.rejectPriceAdjustment(req.id, adj.id),
+                            "pricing.rejectedSuccess"
+                        ));
+
+                        decisionRow.append(approveBtn, rejectBtn);
+                        card.append(decisionRow);
+                    } else if (this.viewerRole === "VETERINARIAN") {
+                        const waitNote = document.createElement("p");
+                        waitNote.className = "settings-hint";
+                        waitNote.textContent = this.t("pricing.awaitingTutorDecision");
+                        card.append(waitNote);
+                    }
+                } else if (adj.respondedAt) {
+                    const decisionMeta = document.createElement("p");
+                    decisionMeta.className = "settings-hint";
+                    decisionMeta.textContent = this.t(
+                        adj.status === "APPROVED" ? "pricing.approvedByMeta" : "pricing.rejectedByMeta",
+                        {
+                            name: adj.respondedByName || req.tutorName || "Tutor",
+                            date: this.formatDate(adj.respondedAt)
+                        }
+                    );
+                    card.append(decisionMeta);
+                }
+
+                list.append(card);
+            });
+
+            box.append(list);
+        }
+
         return box;
     }
 

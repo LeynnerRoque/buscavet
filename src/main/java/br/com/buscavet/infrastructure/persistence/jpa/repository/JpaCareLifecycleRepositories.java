@@ -1,21 +1,25 @@
 package br.com.buscavet.infrastructure.persistence.jpa.repository;
 
 import br.com.buscavet.domain.model.enums.NotificationType;
+import br.com.buscavet.domain.model.enums.PriceAdjustmentStatus;
 import br.com.buscavet.domain.model.templates.ReputationSummary;
 import br.com.buscavet.domain.model.templates.ServiceChatMessage;
 import br.com.buscavet.domain.model.templates.ServiceRequestEvent;
 import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
+import br.com.buscavet.domain.model.templates.ServiceRequestPriceAdjustment;
 import br.com.buscavet.domain.model.templates.ServiceReview;
 import br.com.buscavet.domain.model.templates.ServiceTravelSession;
 import br.com.buscavet.domain.model.enums.TravelStatus;
 import br.com.buscavet.domain.model.templates.UserNotification;
 import br.com.buscavet.domain.repository.ServiceChatRepository;
 import br.com.buscavet.domain.repository.ServiceRequestEventRepository;
+import br.com.buscavet.domain.repository.ServiceRequestPriceAdjustmentRepository;
 import br.com.buscavet.domain.repository.ServiceReviewRepository;
 import br.com.buscavet.domain.repository.ServiceTravelRepository;
 import br.com.buscavet.domain.repository.UserNotificationRepository;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceChatMessageEntity;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceRequestEventEntity;
+import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceRequestPriceAdjustmentEntity;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceReviewEntity;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.ServiceTravelSessionEntity;
 import br.com.buscavet.infrastructure.persistence.jpa.entities.UserNotificationEntity;
@@ -26,6 +30,8 @@ import jakarta.inject.Inject;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -37,13 +43,15 @@ public class JpaCareLifecycleRepositories implements
         ServiceTravelRepository,
         ServiceChatRepository,
         ServiceReviewRepository,
-        UserNotificationRepository {
+        UserNotificationRepository,
+        ServiceRequestPriceAdjustmentRepository {
 
     private final EventPanacheRepo eventRepo;
     private final TravelPanacheRepo travelRepo;
     private final ChatPanacheRepo chatRepo;
     private final ReviewPanacheRepo reviewRepo;
     private final NotificationPanacheRepo notificationRepo;
+    private final PriceAdjustmentPanacheRepo priceAdjustmentRepo;
     private final ObjectMapper objectMapper;
 
     @Inject
@@ -53,12 +61,14 @@ public class JpaCareLifecycleRepositories implements
             ChatPanacheRepo chatRepo,
             ReviewPanacheRepo reviewRepo,
             NotificationPanacheRepo notificationRepo,
+            PriceAdjustmentPanacheRepo priceAdjustmentRepo,
             ObjectMapper objectMapper) {
         this.eventRepo = eventRepo;
         this.travelRepo = travelRepo;
         this.chatRepo = chatRepo;
         this.reviewRepo = reviewRepo;
         this.notificationRepo = notificationRepo;
+        this.priceAdjustmentRepo = priceAdjustmentRepo;
         this.objectMapper = objectMapper;
     }
 
@@ -431,6 +441,89 @@ public class JpaCareLifecycleRepositories implements
         }
     }
 
+    // ---- Price Adjustments ----
+    @Override
+    public List<ServiceRequestPriceAdjustment> findByServiceRequestId(Long serviceRequestId) {
+        return priceAdjustmentRepo.list("serviceRequestId = ?1 order by requestedAt asc, id asc", serviceRequestId)
+                .stream()
+                .map(this::toPriceAdjustment)
+                .toList();
+    }
+
+    @Override
+    public Optional<ServiceRequestPriceAdjustment> findByIdAndServiceRequestId(Long id, Long serviceRequestId) {
+        return priceAdjustmentRepo.find("id = ?1 and serviceRequestId = ?2", id, serviceRequestId)
+                .firstResultOptional()
+                .map(this::toPriceAdjustment);
+    }
+
+    @Override
+    public long countPendingByServiceRequestId(Long serviceRequestId) {
+        return priceAdjustmentRepo.count(
+                "serviceRequestId = ?1 and status = ?2",
+                serviceRequestId,
+                PriceAdjustmentStatus.PENDING.name()
+        );
+    }
+
+    @Override
+    public BigDecimal sumApprovedAmountByServiceRequestId(Long serviceRequestId) {
+        return sumAmountByStatus(serviceRequestId, PriceAdjustmentStatus.APPROVED);
+    }
+
+    @Override
+    public BigDecimal sumPendingAmountByServiceRequestId(Long serviceRequestId) {
+        return sumAmountByStatus(serviceRequestId, PriceAdjustmentStatus.PENDING);
+    }
+
+    private BigDecimal sumAmountByStatus(Long serviceRequestId, PriceAdjustmentStatus status) {
+        BigDecimal sum = priceAdjustmentRepo.getEntityManager()
+                .createQuery(
+                        "select coalesce(sum(a.amount), 0) from ServiceRequestPriceAdjustmentEntity a " +
+                        "where a.serviceRequestId = :reqId and a.status = :status",
+                        BigDecimal.class
+                )
+                .setParameter("reqId", serviceRequestId)
+                .setParameter("status", status.name())
+                .getSingleResult();
+        return (sum == null ? BigDecimal.ZERO : sum).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    @Override
+    public ServiceRequestPriceAdjustment save(ServiceRequestPriceAdjustment adjustment) {
+        ServiceRequestPriceAdjustmentEntity e = adjustment.id() != null
+                ? Optional.ofNullable(priceAdjustmentRepo.findById(adjustment.id())).orElseGet(ServiceRequestPriceAdjustmentEntity::new)
+                : new ServiceRequestPriceAdjustmentEntity();
+        e.serviceRequestId = adjustment.serviceRequestId();
+        e.requestedByVetAccountId = adjustment.requestedByVetAccountId();
+        e.amount = adjustment.amount().setScale(2, RoundingMode.HALF_UP);
+        e.description = adjustment.description();
+        e.justification = adjustment.justification();
+        e.status = adjustment.status().name();
+        e.requestedAt = adjustment.requestedAt();
+        e.respondedAt = adjustment.respondedAt();
+        e.respondedByAccountId = adjustment.respondedByAccountId();
+        priceAdjustmentRepo.persist(e);
+        priceAdjustmentRepo.flush();
+        return toPriceAdjustment(e);
+    }
+
+    private ServiceRequestPriceAdjustment toPriceAdjustment(ServiceRequestPriceAdjustmentEntity e) {
+        return new ServiceRequestPriceAdjustment(
+                e.id,
+                e.serviceRequestId,
+                e.requestedByVetAccountId,
+                e.amount == null ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP) : e.amount.setScale(2, RoundingMode.HALF_UP),
+                e.description,
+                e.justification,
+                PriceAdjustmentStatus.valueOf(e.status),
+                e.requestedAt,
+                e.respondedAt,
+                e.respondedByAccountId,
+                e.version == null ? 0L : e.version
+        );
+    }
+
     @ApplicationScoped
     public static class EventPanacheRepo implements PanacheRepository<ServiceRequestEventEntity> {}
 
@@ -445,4 +538,7 @@ public class JpaCareLifecycleRepositories implements
 
     @ApplicationScoped
     public static class NotificationPanacheRepo implements PanacheRepository<UserNotificationEntity> {}
+
+    @ApplicationScoped
+    public static class PriceAdjustmentPanacheRepo implements PanacheRepository<ServiceRequestPriceAdjustmentEntity> {}
 }

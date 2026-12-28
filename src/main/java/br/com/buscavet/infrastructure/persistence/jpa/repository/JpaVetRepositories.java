@@ -117,6 +117,8 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
         entity.acceptsInsurance = profile.acceptsInsurance();
         entity.insurancesJson = writeJson(profile.insurances());
         entity.homeService = profile.homeService();
+        entity.clinicPrice = profile.clinicPrice();
+        entity.homeVisitPrice = profile.homeVisitPrice();
         entity.open24Hours = profile.open24Hours();
         entity.weeklyScheduleJson = writeJson(profile.weeklySchedule());
         entity.latitude = profile.latitude();
@@ -221,6 +223,8 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
         entity.expiresAt = item.expiresAt();
         entity.rejectionReason = item.rejectionReason();
         entity.cancellationReason = item.cancellationReason();
+        entity.originalPrice = item.originalPrice();
+        entity.finalPrice = item.finalPrice();
         entity.estimatedValue = item.estimatedValue();
         entity.status = item.status() == null ? ServiceRequestStatus.PENDING.name() : item.status().name();
         entity.requestedAt = item.requestedAt();
@@ -261,6 +265,8 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
                 readJson(e.insurancesJson, new TypeReference<List<String>>() {
                 }, List.of()),
                 e.homeService,
+                e.clinicPrice,
+                e.homeVisitPrice,
                 e.open24Hours,
                 readJson(e.weeklyScheduleJson, new TypeReference<List<DaySchedule>>() {
                 }, List.of()),
@@ -302,6 +308,8 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
                 e.expiresAt,
                 e.rejectionReason,
                 e.cancellationReason,
+                e.originalPrice,
+                e.finalPrice,
                 e.estimatedValue,
                 ServiceRequestStatus.fromStringOrLegacy(e.status),
                 e.requestedAt,

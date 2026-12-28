@@ -1,6 +1,7 @@
 import { FocusTrap } from "./FocusTrap.js";
 import { GeocodingService } from "../services/GeocodingService.js";
 import { createInlineRatingBadge } from "./StarRatingComponent.js";
+import { formatBrl } from "./CarePricingHelpers.js";
 
 export class ServiceRequestWizardView {
     constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, getPets, getDefaultPetId, getUserLocation, onQuickAddPet, onRequestCreated, onBeforeOpen }) {
@@ -85,7 +86,9 @@ export class ServiceRequestWizardView {
             ? vet.especialidades
             : ["Clínica Geral"];
         this.state.specialty = specs[0];
-        this.state.modality = vet.homeService ? "HOME_VISIT" : "CLINIC";
+        const homeAvailable = Boolean(vet.homeService) && Number(vet.homeVisitPrice) > 0;
+        const clinicAvailable = Number(vet.clinicPrice) > 0;
+        this.state.modality = homeAvailable ? "HOME_VISIT" : (clinicAvailable ? "CLINIC" : (vet.homeService ? "HOME_VISIT" : "CLINIC"));
 
         // Separate Search Location from Destination Location (never silently treat search coords as home-visit address)
         const userLoc = this.getUserLocation?.();
@@ -336,19 +339,30 @@ export class ServiceRequestWizardView {
         const list = document.createElement("div");
         list.className = "wizard-choice-list";
 
+        const homePriceNum = Number(this.vet.homeVisitPrice);
+        const homePriceConfigured = Number.isFinite(homePriceNum) && homePriceNum > 0;
+        const homeAvailable = Boolean(this.vet.homeService) && homePriceConfigured;
+
+        const clinicPriceNum = Number(this.vet.clinicPrice);
+        const clinicAvailable = Number.isFinite(clinicPriceNum) && clinicPriceNum > 0;
+
         // Home visit option
         const homeBtn = document.createElement("button");
         homeBtn.type = "button";
         homeBtn.className = `wizard-choice-card${this.state.modality === "HOME_VISIT" ? " is-selected" : ""}`;
-        homeBtn.disabled = !this.vet.homeService;
+        homeBtn.disabled = !homeAvailable;
         const hTitle = document.createElement("strong");
-        hTitle.textContent = this.t("care.modalityHome");
+        hTitle.textContent = homeAvailable
+            ? `${this.t("care.modalityHome")} · ${formatBrl(homePriceNum)}`
+            : this.t("care.modalityHome");
         const hDesc = document.createElement("span");
         hDesc.className = "map-caption";
-        hDesc.textContent = this.vet.homeService ? this.t("wizard.homeVisitDesc") : this.t("wizard.homeVisitUnavailable");
+        hDesc.textContent = !this.vet.homeService
+            ? this.t("wizard.homeVisitUnavailable")
+            : (!homePriceConfigured ? this.t("pricing.modalityPriceMissing") : this.t("wizard.homeVisitDesc"));
         homeBtn.append(hTitle, hDesc);
         homeBtn.addEventListener("click", () => {
-            if (!this.vet.homeService) return;
+            if (!homeAvailable) return;
             this.state.modality = "HOME_VISIT";
             this.state.error = "";
             this.render();
@@ -358,14 +372,20 @@ export class ServiceRequestWizardView {
         const clinicBtn = document.createElement("button");
         clinicBtn.type = "button";
         clinicBtn.className = `wizard-choice-card${this.state.modality === "CLINIC" ? " is-selected" : ""}`;
+        clinicBtn.disabled = !clinicAvailable;
         const cTitle = document.createElement("strong");
-        cTitle.textContent = this.t("care.modalityClinic");
+        cTitle.textContent = clinicAvailable
+            ? `${this.t("care.modalityClinic")} · ${formatBrl(clinicPriceNum)}`
+            : this.t("care.modalityClinic");
         const cDesc = document.createElement("span");
         cDesc.className = "map-caption";
         const distPart = Number.isFinite(this.vet.distanceKm) ? ` · ${this.i18n.formatDistance(this.vet.distanceKm)}` : "";
-        cDesc.textContent = `${this.vet.cidade || this.t("common.notInformed")}${distPart}`;
+        cDesc.textContent = clinicAvailable
+            ? `${this.vet.cidade || this.t("common.notInformed")}${distPart}`
+            : this.t("pricing.modalityPriceMissing");
         clinicBtn.append(cTitle, cDesc);
         clinicBtn.addEventListener("click", () => {
+            if (!clinicAvailable) return;
             this.state.modality = "CLINIC";
             this.state.error = "";
             this.render();
@@ -618,11 +638,15 @@ export class ServiceRequestWizardView {
 
         const dl = document.createElement("dl");
         dl.className = "detail-grid";
+        const contractedPrice = this.state.modality === "HOME_VISIT"
+            ? Number(this.vet.homeVisitPrice)
+            : Number(this.vet.clinicPrice);
         const pairs = [
             [this.t("care.vetLabel"), this.vet.nome],
             [this.t("care.specialtyLabel"), this.state.specialty],
             [this.t("care.petLabel"), petText],
             [this.t("care.modalityLabel"), this.state.modality === "HOME_VISIT" ? this.t("care.modalityHome") : this.t("care.modalityClinic")],
+            [this.t("pricing.contractedPriceLabel"), Number.isFinite(contractedPrice) && contractedPrice > 0 ? formatBrl(contractedPrice) : this.t("pricing.notConfigured")],
             [this.t("care.locationLabel"), this.state.modality === "HOME_VISIT" ? this.state.serviceAddress : this.vet.cidade],
             [this.t("care.scheduleLabel"), this.state.urgency === "SCHEDULED" && this.state.scheduledAt
                 ? this.i18n.formatDateTime(this.state.scheduledAt)
@@ -647,10 +671,20 @@ export class ServiceRequestWizardView {
 
     goNext() {
         this.state.error = "";
-        if (this.step === 3 && this.state.modality === "HOME_VISIT" && !this.state.serviceAddress.trim()) {
-            this.state.error = this.t("wizard.errorAddressRequired");
-            this.render();
-            return;
+        if (this.step === 3) {
+            const selectedPrice = this.state.modality === "HOME_VISIT"
+                ? Number(this.vet.homeVisitPrice)
+                : Number(this.vet.clinicPrice);
+            if (!Number.isFinite(selectedPrice) || selectedPrice <= 0) {
+                this.state.error = this.t("pricing.modalityPriceMissing");
+                this.render();
+                return;
+            }
+            if (this.state.modality === "HOME_VISIT" && !this.state.serviceAddress.trim()) {
+                this.state.error = this.t("wizard.errorAddressRequired");
+                this.render();
+                return;
+            }
         }
         if (this.step === 4 && this.state.urgency === "SCHEDULED" && !this.state.scheduledAt) {
             this.state.error = this.t("wizard.errorSlotRequired");

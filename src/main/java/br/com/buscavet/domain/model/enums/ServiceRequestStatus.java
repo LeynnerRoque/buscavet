@@ -57,6 +57,10 @@ public enum ServiceRequestStatus {
         return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
     }
 
+    public boolean allowsPriceAdjustments() {
+        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
+    }
+
     public static ServiceRequestStatus fromStringOrLegacy(String raw) {
         if (raw == null || raw.isBlank()) {
             return PENDING;

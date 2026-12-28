@@ -20,6 +20,7 @@ import { FloatingChatBubbleView } from "./ui/FloatingChatBubbleView.js";
 import { NotificationBellView } from "./ui/NotificationBellView.js";
 import { createIcon } from "./ui/Icons.js";
 import { createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
+import { formatBrl } from "./ui/CarePricingHelpers.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
 
@@ -336,7 +337,35 @@ async function fetchVeterinariansMerged(location, radiusKm, signal) {
     }
 
     allVeterinariansCache = merged;
+    syncVetSpecialtyFilterOptions(merged);
     return merged;
+}
+
+function syncVetSpecialtyFilterOptions(vets) {
+    if (!vetSpecialtyFilter) return;
+    const currentVal = vetSpecialtyFilter.value || "";
+    const existing = new Map();
+    [...vetSpecialtyFilter.options].forEach((opt) => {
+        if (opt.value) existing.set(opt.value.toLowerCase(), opt.value);
+    });
+    (Array.isArray(vets) ? vets : []).forEach((v) => {
+        const specs = Array.isArray(v.especialidades) ? v.especialidades : [];
+        specs.forEach((raw) => {
+            const name = (typeof raw === "string" ? raw : raw?.nome || "").trim();
+            if (!name) return;
+            const key = name.toLowerCase();
+            if (!existing.has(key)) {
+                existing.set(key, name);
+                const opt = document.createElement("option");
+                opt.value = name;
+                opt.textContent = name;
+                vetSpecialtyFilter.append(opt);
+            }
+        });
+    });
+    if (currentVal && [...vetSpecialtyFilter.options].some((o) => o.value === currentVal)) {
+        vetSpecialtyFilter.value = currentVal;
+    }
 }
 
 function nextRequestSignal() {
@@ -666,9 +695,20 @@ async function loadTutorCareRequests() {
                 const modLabel = req.modality === "HOME_VISIT" ? i18n.t("care.modalityHome") : i18n.t("care.modalityClinic");
                 const when = req.scheduledAt ? i18n.formatDateTime(req.scheduledAt) : i18n.formatDateTime(req.requestedAt);
                 const dist = Number.isFinite(req.approxDistanceKm) ? ` · ${i18n.formatDistance(req.approxDistanceKm)}` : "";
-                sub.textContent = `${req.petName} · ${modLabel} · ${when}${dist}`;
+                const displayTotal = req.finalPrice != null ? req.finalPrice : (req.currentApprovedTotal ?? req.originalPrice);
+                const pricePart = displayTotal != null && Number(displayTotal) > 0 ? ` · ${formatBrl(displayTotal)}` : "";
+                sub.textContent = `${req.petName} · ${modLabel} · ${when}${dist}${pricePart}`;
 
                 card.append(top, sub);
+                if (Number(req.pendingAdjustmentsCount || 0) > 0) {
+                    const pendingNote = document.createElement("p");
+                    pendingNote.className = "care-pending-adjustment-banner";
+                    pendingNote.append(
+                        createIcon("alert-circle", { size: 14 }),
+                        document.createTextNode(i18n.t("pricing.tutorPendingBanner", { count: req.pendingAdjustmentsCount }))
+                    );
+                    card.append(pendingNote);
+                }
                 if (req.reason) {
                     const reasonP = document.createElement("p");
                     reasonP.textContent = req.reason;

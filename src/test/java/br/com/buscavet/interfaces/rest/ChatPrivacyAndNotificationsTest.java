@@ -55,6 +55,8 @@ class ChatPrivacyAndNotificationsTest {
                         Map.entry("acceptsInsurance", false),
                         Map.entry("insurances", List.of()),
                         Map.entry("homeService", true),
+                        Map.entry("clinicPrice", 150.00),
+                        Map.entry("homeVisitPrice", 200.00),
                         Map.entry("open24Hours", true),
                         Map.entry("weeklySchedule", List.of()),
                         Map.entry("latitude", -23.55052),
