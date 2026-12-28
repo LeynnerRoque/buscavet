@@ -3,10 +3,12 @@ package br.com.buscavet.application.dto;
 import br.com.buscavet.domain.model.templates.ReputationSummary;
 import br.com.buscavet.domain.model.templates.ServiceChatMessage;
 import br.com.buscavet.domain.model.templates.ServiceRequestEvent;
+import br.com.buscavet.domain.model.templates.ServiceRequestPriceAdjustment;
 import br.com.buscavet.domain.model.templates.ServiceReview;
 import br.com.buscavet.domain.model.templates.ServiceTravelSession;
 import br.com.buscavet.domain.model.templates.UserNotification;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +138,12 @@ public final class CareLifecycleDtos {
             Instant expiresAt,
             String rejectionReason,
             String cancellationReason,
+            BigDecimal originalPrice,
+            BigDecimal approvedAdjustmentsTotal,
+            BigDecimal pendingAdjustmentsTotal,
+            BigDecimal currentApprovedTotal,
+            BigDecimal finalPrice,
+            long pendingAdjustmentsCount,
             Double estimatedValue,
             Instant requestedAt,
             long unreadMessages,
@@ -151,7 +159,65 @@ public final class CareLifecycleDtos {
             CareRequestSummary request,
             List<CareEventResponse> events,
             TravelSessionResponse travel,
-            List<ReviewResponse> reviews
+            List<ReviewResponse> reviews,
+            List<PriceAdjustmentResponse> priceAdjustments
+    ) {}
+
+    // ---- Price Adjustments ----
+    public record CreatePriceAdjustmentRequest(
+            BigDecimal amount,
+            String description,
+            String justification
+    ) {}
+
+    public record PriceAdjustmentResponse(
+            Long id,
+            Long serviceRequestId,
+            Long requestedByVetAccountId,
+            String requestedByVetName,
+            BigDecimal amount,
+            String description,
+            String justification,
+            String status,
+            Instant requestedAt,
+            Instant respondedAt,
+            Long respondedByAccountId,
+            String respondedByName,
+            BigDecimal currentApprovedTotal
+    ) {
+        public static PriceAdjustmentResponse fromDomain(
+                ServiceRequestPriceAdjustment a,
+                String vetName,
+                String responderName,
+                BigDecimal currentApprovedTotal
+        ) {
+            return new PriceAdjustmentResponse(
+                    a.id(),
+                    a.serviceRequestId(),
+                    a.requestedByVetAccountId(),
+                    vetName,
+                    a.amount(),
+                    a.description(),
+                    a.justification(),
+                    a.status().name(),
+                    a.requestedAt(),
+                    a.respondedAt(),
+                    a.respondedByAccountId(),
+                    responderName,
+                    currentApprovedTotal
+            );
+        }
+    }
+
+    public record PriceAdjustmentsResponse(
+            Long serviceRequestId,
+            BigDecimal originalPrice,
+            BigDecimal approvedAdjustmentsTotal,
+            BigDecimal pendingAdjustmentsTotal,
+            BigDecimal currentApprovedTotal,
+            BigDecimal finalPrice,
+            long pendingCount,
+            List<PriceAdjustmentResponse> items
     ) {}
 
     public record PagedCareRequestsResponse(

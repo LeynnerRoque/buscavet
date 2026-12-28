@@ -19,12 +19,21 @@ import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 @ApplicationScoped
 public class VetAccountManagementService {
+    private static final int MAX_SPECIALTIES = 20;
+    private static final int MAX_SPECIALTY_LENGTH = 80;
+    private static final BigDecimal MAX_MODALITY_PRICE = new BigDecimal("999999.99");
     private final VetProfileRepository profileRepository;
     private final ServiceRequestRepository requestRepository;
     private final VetAccountRepository accountRepository;
@@ -86,6 +95,8 @@ public class VetAccountManagementService {
                 profile.acceptsInsurance(),
                 profile.insurances(),
                 profile.homeService(),
+                profile.clinicPrice(),
+                profile.homeVisitPrice(),
                 profile.open24Hours(),
                 profile.weeklySchedule(),
                 profile.latitude(),
@@ -109,9 +120,11 @@ public class VetAccountManagementService {
         List<String> cleanedInsurances = request.acceptsInsurance() && request.insurances() != null
                 ? request.insurances().stream().map(String::trim).filter(s -> !s.isBlank()).distinct().toList()
                 : List.of();
-        List<String> cleanedSpecialties = request.especialidades() == null
-                ? List.of()
-                : request.especialidades().stream().map(String::trim).filter(s -> !s.isBlank()).distinct().toList();
+        List<String> cleanedSpecialties = validateAndNormalizeSpecialties(request.especialidades());
+        BigDecimal validatedClinicPrice = validateOptionalPrice(request.clinicPrice(), "atendimento em clínica");
+        BigDecimal validatedHomePrice = request.homeService()
+                ? validateOptionalPrice(request.homeVisitPrice(), "atendimento domiciliar")
+                : null;
 
         String validatedPhoto = PhotoUrlValidator.validate(request.photoUrl());
 
@@ -128,6 +141,8 @@ public class VetAccountManagementService {
                 request.acceptsInsurance(),
                 cleanedInsurances,
                 request.homeService(),
+                validatedClinicPrice,
+                validatedHomePrice,
                 request.open24Hours(),
                 request.open24Hours() ? List.of() : request.weeklySchedule(),
                 request.latitude(),
@@ -232,6 +247,8 @@ public class VetAccountManagementService {
                 existing.expiresAt(),
                 existing.rejectionReason(),
                 existing.cancellationReason(),
+                existing.originalPrice(),
+                existing.finalPrice(),
                 existing.estimatedValue(),
                 target,
                 existing.requestedAt(),
@@ -247,6 +264,49 @@ public class VetAccountManagementService {
         if (!Double.isFinite(request.latitude()) || !Double.isFinite(request.longitude())) {
             throw new BadRequestException("Latitude e longitude válidas são obrigatórias");
         }
+    }
+
+    private List<String> validateAndNormalizeSpecialties(List<String> rawList) {
+        if (rawList == null || rawList.isEmpty()) {
+            return List.of();
+        }
+        if (rawList.size() > MAX_SPECIALTIES) {
+            throw new BadRequestException("Você pode cadastrar no máximo " + MAX_SPECIALTIES + " especialidades.");
+        }
+        List<String> normalized = new ArrayList<>();
+        Set<String> seenLower = new HashSet<>();
+        for (String item : rawList) {
+            if (item == null) {
+                throw new BadRequestException("Especialidade não pode ser vazia.");
+            }
+            String cleaned = item.replaceAll("[\\p{Cntrl}]", "").replaceAll("\\s+", " ").trim();
+            if (cleaned.isBlank()) {
+                throw new BadRequestException("Especialidade não pode ser vazia.");
+            }
+            if (cleaned.length() > MAX_SPECIALTY_LENGTH) {
+                throw new BadRequestException("Cada especialidade pode ter no máximo " + MAX_SPECIALTY_LENGTH + " caracteres.");
+            }
+            String key = cleaned.toLowerCase(Locale.ROOT);
+            if (!seenLower.add(key)) {
+                throw new BadRequestException("Especialidade duplicada: " + cleaned);
+            }
+            normalized.add(cleaned);
+        }
+        return normalized;
+    }
+
+    private BigDecimal validateOptionalPrice(BigDecimal raw, String modalityLabel) {
+        if (raw == null) {
+            return null;
+        }
+        BigDecimal scaled = raw.setScale(2, RoundingMode.HALF_UP);
+        if (scaled.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("O preço de " + modalityLabel + " deve ser maior que zero.");
+        }
+        if (scaled.compareTo(MAX_MODALITY_PRICE) > 0) {
+            throw new BadRequestException("O preço de " + modalityLabel + " excede o limite permitido.");
+        }
+        return scaled;
     }
 
     private static boolean isBlank(String v) {

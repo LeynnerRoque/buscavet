@@ -50,7 +50,6 @@ public class AuthService {
     private final SessionTokenService tokenService;
     private final LoginRateLimiter loginRateLimiter;
     private final OidcIdTokenVerifier oidcIdTokenVerifier;
-    private final EmailOutboxService emailOutboxService;
 
     @Inject
     public AuthService(
@@ -60,8 +59,7 @@ public class AuthService {
             PetRepository petRepository,
             SessionTokenService tokenService,
             LoginRateLimiter loginRateLimiter,
-            OidcIdTokenVerifier oidcIdTokenVerifier,
-            EmailOutboxService emailOutboxService) {
+            OidcIdTokenVerifier oidcIdTokenVerifier) {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
         this.tutorProfileRepository = tutorProfileRepository;
@@ -69,7 +67,6 @@ public class AuthService {
         this.tokenService = tokenService;
         this.loginRateLimiter = loginRateLimiter;
         this.oidcIdTokenVerifier = oidcIdTokenVerifier;
-        this.emailOutboxService = emailOutboxService;
     }
 
     @Transactional
@@ -96,7 +93,8 @@ public class AuthService {
         }
 
         if (targetRole == AccountRole.TUTOR && !Boolean.TRUE.equals(request.privacyNoticeAccepted())) {
-            throw new BadRequestException("É necessário confirmar ciência do Aviso de Privacidade para criar sua conta");
+            throw new BadRequestException(
+                    "É necessário confirmar ciência do Aviso de Privacidade para criar sua conta");
         }
 
         String phone = cleanOptional(request.phone(), 50, "Telefone");
@@ -122,8 +120,7 @@ public class AuthService {
                 privacyAcceptedAt,
                 marketingConsent,
                 now,
-                now
-        ));
+                now));
 
         if (targetRole == AccountRole.TUTOR) {
             tutorProfileRepository.save(new TutorProfile(
@@ -138,11 +135,9 @@ public class AuthService {
                     marketingConsent,
                     now,
                     now,
-                    now
-            ));
+                    now));
         }
 
-        emailOutboxService.enqueueWelcomeEmail(saved.id(), saved.email(), saved.fullName());
         log.info("AUTH_REGISTER_SUCCESS accountId={} provider=EMAIL role={}", saved.id(), targetRole.name());
         return buildAuthResponse(saved);
     }
@@ -163,12 +158,13 @@ public class AuthService {
         }
         String normalizedEmail = normalizeEmail(request.email());
 
+        // Avalia rate limit antes de consultar a conta para evitar enumeração de
+        // usuários
         RateLimitDecision preCheck = loginRateLimiter.checkAllowed(normalizedEmail, clientOrigin);
         if (!preCheck.allowed()) {
             throw new RateLimitExceededException(
                     "Muitas tentativas de acesso. Aguarde antes de tentar novamente.",
-                    preCheck.retryAfterSeconds()
-            );
+                    preCheck.retryAfterSeconds());
         }
 
         Optional<VetAccount> accountOpt = accountRepository.findByEmail(normalizedEmail);
@@ -179,11 +175,11 @@ public class AuthService {
             if (!postFailure.allowed()) {
                 throw new RateLimitExceededException(
                         "Muitas tentativas de acesso. Aguarde antes de tentar novamente.",
-                        postFailure.retryAfterSeconds()
-                );
+                        postFailure.retryAfterSeconds());
             }
             log.warn("AUTH_LOGIN_FAILED reason=invalid_credentials");
-            throw new NotAuthorizedException("E-mail ou senha inválidos.", Response.status(Response.Status.UNAUTHORIZED).build());
+            throw new NotAuthorizedException("E-mail ou senha inválidos.",
+                    Response.status(Response.Status.UNAUTHORIZED).build());
         }
 
         VetAccount account = accountOpt.get();
@@ -202,24 +198,27 @@ public class AuthService {
         return buildAuthResponse(account);
     }
 
+    /**
+     * Public OIDC exchange entry point: verifies cryptographic ID Token via JWKS
+     * before trusting any claim or issuing a session.
+     */
     @Transactional
     public AuthResponse exchangeOidcIdToken(OidcExchangeRequest request) {
         if (request == null || isBlank(request.provider()) || isBlank(request.idToken())) {
-            throw new NotAuthorizedException("ID Token OIDC válido é obrigatório.", Response.status(Response.Status.UNAUTHORIZED).build());
+            throw new NotAuthorizedException("ID Token OIDC válido é obrigatório.",
+                    Response.status(Response.Status.UNAUTHORIZED).build());
         }
         VerifiedOidcIdentity verified = oidcIdTokenVerifier.verify(
                 request.provider(),
                 request.idToken(),
-                request.nonce()
-        );
+                request.nonce());
         return loginWithOidc(new OidcLoginRequest(
                 verified.provider(),
                 verified.email(),
                 verified.fullName(),
                 verified.subject(),
                 request.role(),
-                verified.pictureUrl()
-        ));
+                verified.pictureUrl()));
     }
 
     @Transactional
@@ -240,18 +239,23 @@ public class AuthService {
         String importedPicture = PhotoUrlValidator.sanitizeExternalPictureUrl(request.pictureUrl());
         AccountRole requestedRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
 
+        // Regra de segurança: nunca vincular provedor diferente ou conta local por
+        // senha apenas por igualdade de e-mail
         Optional<VetAccount> byProviderSubject = accountRepository.findByProviderAndSubject(provider, subject);
         VetAccount account;
         if (byProviderSubject.isPresent()) {
             VetAccount existing = byProviderSubject.get();
             if (!existing.hasRole(requestedRole)) {
-                log.warn("AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
+                log.warn(
+                        "AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
                         existing.id(), provider, requestedRole.name(), existing.roles());
                 String message = requestedRole == AccountRole.VETERINARIAN
                         ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
                         : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
                 throw new ForbiddenException(message);
             }
+            // Importa foto do provedor (ex.: Gmail) apenas se a conta ainda não tiver foto
+            // personalizada
             if (isBlank(existing.photoUrl()) && importedPicture != null) {
                 account = accountRepository.save(new VetAccount(
                         existing.id(),
@@ -265,8 +269,7 @@ public class AuthService {
                         existing.privacyNoticeAcceptedAt(),
                         existing.marketingConsent(),
                         existing.marketingConsentUpdatedAt(),
-                        existing.createdAt()
-                ));
+                        existing.createdAt()));
                 syncImportedPhotoToProfiles(account, importedPicture);
             } else {
                 account = existing;
@@ -277,14 +280,18 @@ public class AuthService {
                 VetAccount existing = existingByEmail.get();
                 boolean isLegacySameProvider = provider.equalsIgnoreCase(existing.provider())
                         && existing.passwordHash() == null
-                        && (isBlank(existing.providerSubject()) || existing.providerSubject().equalsIgnoreCase(normalizedEmail));
+                        && (isBlank(existing.providerSubject())
+                                || existing.providerSubject().equalsIgnoreCase(normalizedEmail));
                 if (!isLegacySameProvider) {
-                    log.warn("AUTH_OIDC_CONFLICT accountId={} provider={} existingProvider={} hasSubject={} reason=email_already_registered_with_different_identity",
+                    log.warn(
+                            "AUTH_OIDC_CONFLICT accountId={} provider={} existingProvider={} hasSubject={} reason=email_already_registered_with_different_identity",
                             existing.id(), provider, existing.provider(), !isBlank(existing.providerSubject()));
-                    throw new BadRequestException("Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
+                    throw new BadRequestException(
+                            "Já existe uma conta cadastrada com este e-mail usando outro método de acesso. Entre pelo método original.");
                 }
                 if (!existing.hasRole(requestedRole)) {
-                    log.warn("AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
+                    log.warn(
+                            "AUTH_OIDC_FAILED accountId={} provider={} reason=role_mismatch requestedRole={} accountRoles={}",
                             existing.id(), provider, requestedRole.name(), existing.roles());
                     String message = requestedRole == AccountRole.VETERINARIAN
                             ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
@@ -304,8 +311,7 @@ public class AuthService {
                         existing.privacyNoticeAcceptedAt(),
                         existing.marketingConsent(),
                         existing.marketingConsentUpdatedAt(),
-                        existing.createdAt()
-                ));
+                        existing.createdAt()));
                 if (isBlank(existing.photoUrl()) && importedPicture != null) {
                     syncImportedPhotoToProfiles(account, importedPicture);
                 }
@@ -325,8 +331,7 @@ public class AuthService {
                     now,
                     false,
                     now,
-                    now
-            ));
+                    now));
             if (requestedRole == AccountRole.TUTOR) {
                 tutorProfileRepository.save(new TutorProfile(
                         null,
@@ -340,11 +345,10 @@ public class AuthService {
                         false,
                         now,
                         now,
-                        now
-                ));
+                        now));
             }
-            emailOutboxService.enqueueWelcomeEmail(account.id(), account.email(), account.fullName());
-            log.info("AUTH_OIDC_REGISTER_SUCCESS accountId={} provider={} role={}", account.id(), provider, requestedRole.name());
+            log.info("AUTH_OIDC_REGISTER_SUCCESS accountId={} provider={} role={}", account.id(), provider,
+                    requestedRole.name());
         }
 
         return buildAuthResponse(account);
@@ -371,7 +375,8 @@ public class AuthService {
         Instant privacyAt = account.privacyNoticeAcceptedAt() != null
                 ? account.privacyNoticeAcceptedAt()
                 : (Boolean.TRUE.equals(request.privacyNoticeAccepted()) ? now : null);
-        boolean marketing = request.marketingConsent() != null ? request.marketingConsent() : account.marketingConsent();
+        boolean marketing = request.marketingConsent() != null ? request.marketingConsent()
+                : account.marketingConsent();
 
         VetAccount saved = accountRepository.save(new VetAccount(
                 account.id(),
@@ -385,8 +390,7 @@ public class AuthService {
                 privacyAt,
                 marketing,
                 request.marketingConsent() != null ? now : account.marketingConsentUpdatedAt(),
-                account.createdAt()
-        ));
+                account.createdAt()));
 
         if (roleToAdd == AccountRole.TUTOR && tutorProfileRepository.findByAccountId(saved.id()).isEmpty()) {
             tutorProfileRepository.save(new TutorProfile(
@@ -401,8 +405,7 @@ public class AuthService {
                     marketing,
                     now,
                     now,
-                    now
-            ));
+                    now));
         }
 
         log.info("AUTH_ROLE_ENABLED accountId={} role={}", saved.id(), roleToAdd.name());
@@ -459,8 +462,7 @@ public class AuthService {
                 tutorProfile.isPresent(),
                 petCount,
                 account.privacyNoticeAcceptedAt(),
-                account.marketingConsent()
-        );
+                account.marketingConsent());
     }
 
     private void syncImportedPhotoToProfiles(VetAccount account, String importedPicture) {
@@ -469,8 +471,7 @@ public class AuthService {
                 tutorProfileRepository.save(new TutorProfile(
                         tp.id(), tp.accountId(), tp.fullName(), tp.email(), tp.phone(), tp.city(),
                         importedPicture, tp.privacyNoticeAcceptedAt(), tp.marketingConsent(),
-                        tp.marketingConsentUpdatedAt(), tp.createdAt(), Instant.now()
-                ));
+                        tp.marketingConsentUpdatedAt(), tp.createdAt(), Instant.now()));
             }
         });
         profileRepository.findByAccountId(account.id()).ifPresent(vp -> {
@@ -478,9 +479,9 @@ public class AuthService {
                 profileRepository.save(new VetProfile(
                         vp.id(), vp.accountId(), vp.nome(), vp.crmv(), vp.email(), vp.telefone(), vp.cidade(),
                         importedPicture, vp.especialidades(), vp.acceptsInsurance(), vp.insurances(),
-                        vp.homeService(), vp.open24Hours(), vp.weeklySchedule(), vp.latitude(), vp.longitude(),
-                        Instant.now()
-                ));
+                        vp.homeService(), vp.clinicPrice(), vp.homeVisitPrice(),
+                        vp.open24Hours(), vp.weeklySchedule(), vp.latitude(), vp.longitude(),
+                        Instant.now()));
             }
         });
     }

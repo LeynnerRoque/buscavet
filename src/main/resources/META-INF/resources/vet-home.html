@@ -38,9 +38,9 @@
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
-    <link rel="stylesheet" href="/css/styles.css?v=20261222-chat3">
+    <link rel="stylesheet" href="/css/styles.css?v=20261228-pricing1">
     <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
-    <script type="module" src="/js/vet-home.js?v=20261222-chat4"></script>
+    <script type="module" src="/js/vet-home.js?v=20261228-pricing1"></script>
 </head>
 
 <body>
@@ -517,11 +517,24 @@
                         <input id="vet-city" name="cidade" required maxlength="120" placeholder="Ex.: São Paulo">
                     </div>
 
-                    <!-- Grupo 2: Especialidades -->
+                    <!-- Grupo 2: Especialidades (digitação livre com adicionar, editar e remover) -->
                     <div class="profile-form-section">
                         <fieldset class="specialty-fieldset">
-                            <legend data-i18n="vetForm.specialties">Especialidades</legend>
-                            <div class="specialty-options" id="specialty-options"></div>
+                            <legend data-i18n="vetForm.specialties">Especialidades e áreas de atuação</legend>
+                            <p class="form-hint" data-i18n="vetHome.specialtiesFreeHint">Digite suas especialidades ou áreas de atuação e adicione uma a uma.</p>
+                            <div class="insurance-add-row specialty-editor-row">
+                                <input id="specialty-input" type="text" maxlength="80"
+                                    placeholder="Ex.: Clínica Geral, Cardiologia, Dermatologia"
+                                    data-i18n-placeholder="vetHome.specialtyPlaceholder"
+                                    aria-label="Especialidade ou área de atuação"
+                                    data-i18n-aria-label="vetHome.specialtyInputAria">
+                                <button type="button" class="text-button" id="add-specialty-btn"
+                                    data-i18n="vetHome.addSpecialty">Adicionar</button>
+                                <button type="button" class="text-button" id="cancel-specialty-edit-btn" hidden
+                                    data-i18n="common.cancel">Cancelar</button>
+                            </div>
+                            <p class="drawer-message" id="specialty-feedback" role="status" aria-live="polite"></p>
+                            <div class="specialty-list" id="specialty-tags"></div>
                         </fieldset>
                     </div>
 
@@ -553,10 +566,11 @@
                         </fieldset>
                     </div>
 
-                    <!-- Grupo 4: Modalidades -->
+                    <!-- Grupo 4: Modalidades e Preços -->
                     <div class="profile-form-section">
                         <fieldset class="specialty-fieldset">
-                            <legend data-i18n="vetHome.groupModalities">Modalidades de atendimento</legend>
+                            <legend data-i18n="vetHome.groupModalities">Modalidades e preços de atendimento</legend>
+                            <p class="form-hint" data-i18n="vetHome.pricingHint">Defina o valor fixo cobrado em cada modalidade habilitada. O valor será exibido aos tutores antes da solicitação.</p>
                             <div class="specialty-options">
                                 <label class="specialty-option">
                                     <input type="radio" name="homeService" value="false" checked>
@@ -566,6 +580,18 @@
                                     <input type="radio" name="homeService" value="true">
                                     <span data-i18n="vetHome.homeAndClinic">Atende a domicílio e em clínica</span>
                                 </label>
+                            </div>
+                            <div class="profile-two-col pricing-fields-grid">
+                                <div>
+                                    <label for="vet-clinic-price" data-i18n="vetHome.clinicPriceLabel">Preço em clínica / consultório (R$)</label>
+                                    <input id="vet-clinic-price" name="clinicPrice" type="number" min="0.01" max="999999.99" step="0.01" required
+                                        placeholder="Ex.: 150.00">
+                                </div>
+                                <div id="vet-home-visit-price-wrap" hidden>
+                                    <label for="vet-home-visit-price" data-i18n="vetHome.homeVisitPriceLabel">Preço em atendimento domiciliar (R$)</label>
+                                    <input id="vet-home-visit-price" name="homeVisitPrice" type="number" min="0.01" max="999999.99" step="0.01"
+                                        placeholder="Ex.: 200.00">
+                                </div>
                             </div>
                         </fieldset>
                     </div>

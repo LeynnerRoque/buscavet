@@ -1,5 +1,6 @@
 import { createIcon } from "./Icons.js";
 import { createStarDisplay, createInlineRatingBadge } from "./StarRatingComponent.js";
+import { formatBrl } from "./CarePricingHelpers.js";
 
 export class VeterinarianProfileView {
     constructor(panel, content, onClose, onVisibilityChange, i18n = null) {
@@ -253,6 +254,14 @@ export class VeterinarianProfileView {
             careGrid.append(
                 this.detailPair(this.t("reviews.ratingLabel"), ratingNode || this.t("reviews.noReviewsYet")),
                 this.detailPair(this.t("care.modalityLabel"), modalityDisplay),
+                this.detailPair(
+                    this.t("pricing.clinicPriceLabel"),
+                    Number(veterinarian.clinicPrice) > 0 ? formatBrl(veterinarian.clinicPrice) : this.t("pricing.notConfigured")
+                ),
+                ...(veterinarian.homeService ? [this.detailPair(
+                    this.t("pricing.homeVisitPriceLabel"),
+                    Number(veterinarian.homeVisitPrice) > 0 ? formatBrl(veterinarian.homeVisitPrice) : this.t("pricing.notConfigured")
+                )] : []),
                 this.detailPair(this.t("profile.open24h"), veterinarian.open24Hours ? yesLabel : notInformed),
                 this.detailPair(this.t("tutor.homeService"), veterinarian.homeService ? yesLabel : notInformed),
                 this.detailPair(

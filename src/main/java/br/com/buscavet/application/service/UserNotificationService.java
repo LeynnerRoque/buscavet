@@ -30,6 +30,15 @@ public class UserNotificationService {
 
     @Transactional
     public void notify(Long recipientAccountId, NotificationType type, Long referenceRequestId, String title, String message) {
+        persistNotification(recipientAccountId, type, referenceRequestId, title, message);
+    }
+
+    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    public void notifyIndependently(Long recipientAccountId, NotificationType type, Long referenceRequestId, String title, String message) {
+        persistNotification(recipientAccountId, type, referenceRequestId, title, message);
+    }
+
+    private void persistNotification(Long recipientAccountId, NotificationType type, Long referenceRequestId, String title, String message) {
         if (recipientAccountId == null || type == null) {
             return;
         }

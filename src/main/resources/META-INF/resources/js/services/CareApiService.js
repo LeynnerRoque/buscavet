@@ -158,6 +158,30 @@ export class CareApiService {
         });
     }
 
+    // ---- Price Adjustments ----
+    async listPriceAdjustments(id) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/price-adjustments`);
+    }
+
+    async requestPriceAdjustment(id, payload) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/price-adjustments`, {
+            method: "POST",
+            body: JSON.stringify(payload)
+        });
+    }
+
+    async approvePriceAdjustment(id, adjustmentId) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/price-adjustments/${encodeURIComponent(adjustmentId)}/approve`, {
+            method: "PATCH"
+        });
+    }
+
+    async rejectPriceAdjustment(id, adjustmentId) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/price-adjustments/${encodeURIComponent(adjustmentId)}/reject`, {
+            method: "PATCH"
+        });
+    }
+
     // ---- Reviews ----
     async submitReview(id, payload) {
         return this.request(`/api/service-requests/${encodeURIComponent(id)}/reviews`, {

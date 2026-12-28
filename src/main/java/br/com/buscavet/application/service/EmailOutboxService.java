@@ -27,7 +27,10 @@ public class EmailOutboxService {
             NotificationType.REQUEST_REJECTED,
             NotificationType.REQUEST_CANCELLED,
             NotificationType.SERVICE_COMPLETED,
-            NotificationType.REVIEW_PENDING
+            NotificationType.REVIEW_PENDING,
+            NotificationType.PRICE_ADJUSTMENT_REQUESTED,
+            NotificationType.PRICE_ADJUSTMENT_APPROVED,
+            NotificationType.PRICE_ADJUSTMENT_REJECTED
     );
 
     private final EmailOutboxRepository outboxRepository;

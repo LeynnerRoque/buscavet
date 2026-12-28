@@ -7,7 +7,10 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.ChatMessageResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ChatMessagesPageResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CompleteCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CreateCareRequest;
+import br.com.buscavet.application.dto.CareLifecycleDtos.CreatePriceAdjustmentRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CreateReviewRequest;
+import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentsResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReasonPayload;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReviewResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.SendChatMessageRequest;
@@ -17,6 +20,7 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.UpdateTravelEtaRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.UpdateTravelLocationRequest;
 import br.com.buscavet.application.service.ServiceChatService;
 import br.com.buscavet.application.service.ServiceRequestLifecycleService;
+import br.com.buscavet.application.service.ServiceRequestPriceAdjustmentService;
 import br.com.buscavet.application.service.ServiceReviewService;
 import br.com.buscavet.application.service.ServiceTravelService;
 import br.com.buscavet.application.service.SessionAuthenticationService;
@@ -47,6 +51,7 @@ import java.util.Map;
 public class ServiceRequestResource {
 
     private final ServiceRequestLifecycleService lifecycleService;
+    private final ServiceRequestPriceAdjustmentService priceAdjustmentService;
     private final ServiceTravelService travelService;
     private final ServiceChatService chatService;
     private final ServiceReviewService reviewService;
@@ -55,11 +60,13 @@ public class ServiceRequestResource {
     @Inject
     public ServiceRequestResource(
             ServiceRequestLifecycleService lifecycleService,
+            ServiceRequestPriceAdjustmentService priceAdjustmentService,
             ServiceTravelService travelService,
             ServiceChatService chatService,
             ServiceReviewService reviewService,
             SessionAuthenticationService sessionAuth) {
         this.lifecycleService = lifecycleService;
+        this.priceAdjustmentService = priceAdjustmentService;
         this.travelService = travelService;
         this.chatService = chatService;
         this.reviewService = reviewService;
@@ -293,6 +300,56 @@ public class ServiceRequestResource {
             @PathParam("id") long id) {
         Long accountId = requireAccount(authorization, cookieToken, AccountRole.VETERINARIAN);
         return travelService.stopSharing(accountId, id);
+    }
+
+    // ---- Acréscimos de valores durante o atendimento ----
+    @GET
+    @Path("/{id}/price-adjustments")
+    @Operation(summary = "Listar solicitações de acréscimo e resumo financeiro do atendimento")
+    public PriceAdjustmentsResponse listPriceAdjustments(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id) {
+        Long accountId = requireAccount(authorization, cookieToken, null);
+        return priceAdjustmentService.listForParticipant(accountId, id);
+    }
+
+    @POST
+    @Path("/{id}/price-adjustments")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Solicitar acréscimo de valor durante o atendimento (Veterinário)")
+    public Response requestPriceAdjustment(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id,
+            CreatePriceAdjustmentRequest payload) {
+        Long accountId = requireAccount(authorization, cookieToken, AccountRole.VETERINARIAN);
+        PriceAdjustmentResponse created = priceAdjustmentService.requestAdjustment(accountId, id, payload);
+        return Response.status(Response.Status.CREATED).entity(created).build();
+    }
+
+    @PATCH
+    @Path("/{id}/price-adjustments/{adjustmentId}/approve")
+    @Operation(summary = "Aprovar acréscimo de valor solicitado (Tutor)")
+    public PriceAdjustmentResponse approvePriceAdjustment(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id,
+            @PathParam("adjustmentId") long adjustmentId) {
+        Long accountId = requireAccount(authorization, cookieToken, AccountRole.TUTOR);
+        return priceAdjustmentService.approveAdjustment(accountId, id, adjustmentId);
+    }
+
+    @PATCH
+    @Path("/{id}/price-adjustments/{adjustmentId}/reject")
+    @Operation(summary = "Recusar acréscimo de valor solicitado (Tutor)")
+    public PriceAdjustmentResponse rejectPriceAdjustment(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id,
+            @PathParam("adjustmentId") long adjustmentId) {
+        Long accountId = requireAccount(authorization, cookieToken, AccountRole.TUTOR);
+        return priceAdjustmentService.rejectAdjustment(accountId, id, adjustmentId);
     }
 
     // ---- Avaliações bilaterais ----

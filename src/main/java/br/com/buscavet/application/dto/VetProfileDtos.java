@@ -4,6 +4,7 @@ import br.com.buscavet.domain.model.templates.DaySchedule;
 import br.com.buscavet.domain.model.templates.ServiceRequestItem;
 import br.com.buscavet.domain.model.templates.VetProfile;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,6 +22,8 @@ public final class VetProfileDtos {
             boolean acceptsInsurance,
             List<String> insurances,
             boolean homeService,
+            BigDecimal clinicPrice,
+            BigDecimal homeVisitPrice,
             boolean open24Hours,
             List<DaySchedule> weeklySchedule,
             double latitude,
@@ -39,6 +42,8 @@ public final class VetProfileDtos {
             boolean acceptsInsurance,
             List<String> insurances,
             boolean homeService,
+            BigDecimal clinicPrice,
+            BigDecimal homeVisitPrice,
             boolean open24Hours,
             List<DaySchedule> weeklySchedule,
             double latitude,
@@ -65,6 +70,8 @@ public final class VetProfileDtos {
                     profile.acceptsInsurance(),
                     profile.insurances(),
                     profile.homeService(),
+                    profile.clinicPrice(),
+                    profile.homeVisitPrice(),
                     profile.open24Hours(),
                     profile.weeklySchedule(),
                     profile.latitude(),

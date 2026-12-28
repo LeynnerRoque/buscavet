@@ -625,15 +625,23 @@ h1 .hero-prefix { color: var(--text-primary); }
 .vet-form { display: grid; gap: 9px; }
 
 .vet-form > label,
+.profile-form-section label:not(.specialty-option):not(.schedule-day-check),
+.profile-two-col label,
+.care-adjustment-form label,
 .coordinate-heading .field-label,
 .coordinate-grid label,
 .auth-email-form label {
+    display: grid;
+    gap: 4px;
     color: var(--text-label);
     font-size: calc(12px * var(--font-scale));
     font-weight: 700;
 }
 
 .vet-form > input,
+.profile-form-section input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.profile-two-col input:not([type="checkbox"]):not([type="radio"]),
+.care-adjustment-form input:not([type="checkbox"]):not([type="radio"]),
 .coordinate-grid input,
 .settings-select,
 .auth-email-form input,
@@ -651,6 +659,9 @@ h1 .hero-prefix { color: var(--text-primary); }
 }
 
 .vet-form > input:focus,
+.profile-form-section input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+.profile-two-col input:not([type="checkbox"]):not([type="radio"]):focus,
+.care-adjustment-form input:not([type="checkbox"]):not([type="radio"]):focus,
 .coordinate-grid input:focus,
 .settings-select:focus,
 .auth-email-form input:focus,
@@ -660,6 +671,9 @@ h1 .hero-prefix { color: var(--text-primary); }
 }
 
 .vet-form > input::placeholder,
+.profile-form-section input::placeholder,
+.profile-two-col input::placeholder,
+.care-adjustment-form input::placeholder,
 .auth-email-form input::placeholder,
 .insurance-add-row input::placeholder {
     color: var(--placeholder);
@@ -4669,4 +4683,205 @@ html {
     .travel-eta-strip {
         grid-template-columns: 1fr;
     }
+}
+
+/* Especialidades livres, precificação por modalidade e acréscimos no atendimento */
+.specialty-editor-row {
+    align-items: stretch;
+}
+
+.specialty-editable-chip.is-editing {
+    border-color: var(--green);
+    background: var(--green-tint);
+}
+
+.pricing-fields-grid {
+    margin-top: 12px;
+}
+
+.vet-meta-chip.is-warning {
+    background: rgba(217, 119, 6, 0.14);
+    border-color: rgba(217, 119, 6, 0.35);
+    color: #92400e;
+}
+
+[data-theme="dark"] .vet-meta-chip.is-warning {
+    color: #fcd34d;
+    background: rgba(217, 119, 6, 0.22);
+}
+
+.care-pending-adjustment-banner,
+.care-completion-blocked-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: calc(12.5px * var(--font-scale));
+    font-weight: 600;
+    background: rgba(217, 119, 6, 0.12);
+    border: 1px solid rgba(217, 119, 6, 0.32);
+    color: #92400e;
+}
+
+[data-theme="dark"] .care-pending-adjustment-banner,
+[data-theme="dark"] .care-completion-blocked-banner {
+    color: #fcd34d;
+    background: rgba(217, 119, 6, 0.2);
+}
+
+.care-financial-section {
+    display: grid;
+    gap: 10px;
+}
+
+.care-financial-grid {
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+}
+
+.care-financial-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: calc(13.5px * var(--font-scale));
+    color: var(--text-secondary);
+}
+
+.care-financial-row strong {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.care-financial-row.is-pending-row strong {
+    color: #b45309;
+}
+
+[data-theme="dark"] .care-financial-row.is-pending-row strong {
+    color: #fcd34d;
+}
+
+.care-financial-total-row {
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.care-financial-total-row strong {
+    font-size: calc(16px * var(--font-scale));
+    color: var(--green-on-surface);
+}
+
+.care-request-adjustment-btn {
+    justify-self: start;
+}
+
+.care-adjustment-form {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    display: grid;
+    gap: 10px;
+}
+
+.care-adjustment-preview {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--green-tint);
+    border: 1px solid var(--border-subtle);
+    color: var(--green-on-surface);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 700;
+}
+
+.care-adjustments-heading {
+    margin: 4px 0 0;
+}
+
+.care-adjustments-list {
+    display: grid;
+    gap: 10px;
+}
+
+.care-adjustment-card {
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.care-adjustment-card.is-pending {
+    border-color: rgba(217, 119, 6, 0.45);
+}
+
+.care-adjustment-card.is-approved {
+    border-color: rgba(29, 123, 98, 0.4);
+}
+
+.care-adjustment-card.is-rejected {
+    opacity: 0.88;
+}
+
+.care-adjustment-amount {
+    font: 800 calc(15px * var(--font-scale)) / 1.2 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.care-adjustment-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: calc(11.5px * var(--font-scale));
+    font-weight: 700;
+}
+
+.care-adjustment-status.is-pending {
+    background: rgba(217, 119, 6, 0.14);
+    color: #92400e;
+}
+
+.care-adjustment-status.is-approved {
+    background: rgba(29, 123, 98, 0.14);
+    color: var(--green-on-surface);
+}
+
+.care-adjustment-status.is-rejected {
+    background: rgba(185, 28, 28, 0.12);
+    color: #b91c1c;
+}
+
+[data-theme="dark"] .care-adjustment-status.is-pending {
+    background: rgba(217, 119, 6, 0.24);
+    color: #fcd34d;
+}
+
+[data-theme="dark"] .care-adjustment-status.is-rejected {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+}
+
+.care-adjustment-text {
+    margin: 0;
+    font-size: calc(13px * var(--font-scale));
+    line-height: 1.45;
+    color: var(--text-primary);
+}
+
+.care-adjustment-preview-line {
+    margin: 2px 0 4px;
+    font-size: calc(12.5px * var(--font-scale));
+    font-weight: 700;
+    color: var(--green-on-surface);
 }
