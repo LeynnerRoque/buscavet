@@ -64,7 +64,7 @@ class SessionTokenServiceSecurityTest {
 
     @Test
     void rejectsShortOrLowEntropySecretWithoutLeakingSecretValue() {
-        String shortSecret = "ShortSecret_12345";
+        String shortSecret = "too-short-test-val";
         IllegalStateException exShort = assertThrows(
                 IllegalStateException.class,
                 () -> new SessionTokenService(shortSecret, 3600, inMemoryRevokedRepo(), true));
