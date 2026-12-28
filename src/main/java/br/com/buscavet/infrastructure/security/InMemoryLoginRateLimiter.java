@@ -2,6 +2,9 @@ package br.com.buscavet.infrastructure.security;
 
 import br.com.buscavet.domain.model.templates.RateLimitDecision;
 import br.com.buscavet.domain.port.LoginRateLimiter;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -10,12 +13,12 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.Locale;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Thread-safe sliding-window login rate limiter with temporary lockout.
@@ -37,21 +40,39 @@ public class InMemoryLoginRateLimiter implements LoginRateLimiter {
     private final long windowSeconds;
     private final long lockoutSeconds;
     private final int maxFailuresPerIp;
+    private final long maxBuckets;
     private volatile Clock clock = Clock.systemUTC();
 
-    private final ConcurrentHashMap<String, Bucket> accountOriginBuckets = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Bucket> ipBuckets = new ConcurrentHashMap<>();
+    private final Cache<String, Bucket> accountOriginBuckets;
+    private final Cache<String, Bucket> ipBuckets;
 
     @Inject
     public InMemoryLoginRateLimiter(
             @ConfigProperty(name = "buscavet.auth.rate-limit.max-failures", defaultValue = "5") int maxFailures,
             @ConfigProperty(name = "buscavet.auth.rate-limit.window-seconds", defaultValue = "900") long windowSeconds,
             @ConfigProperty(name = "buscavet.auth.rate-limit.lockout-seconds", defaultValue = "900") long lockoutSeconds,
-            @ConfigProperty(name = "buscavet.auth.rate-limit.max-failures-per-ip", defaultValue = "25") int maxFailuresPerIp) {
+            @ConfigProperty(name = "buscavet.auth.rate-limit.max-failures-per-ip", defaultValue = "25") int maxFailuresPerIp,
+            @ConfigProperty(name = "buscavet.auth.rate-limit.max-buckets", defaultValue = "10000") long maxBuckets) {
         this.maxFailures = Math.max(1, maxFailures);
         this.windowSeconds = Math.max(1L, windowSeconds);
         this.lockoutSeconds = Math.max(1L, lockoutSeconds);
         this.maxFailuresPerIp = Math.max(this.maxFailures, maxFailuresPerIp);
+        this.maxBuckets = Math.max(10L, maxBuckets);
+        Duration expiration = Duration.ofSeconds(Math.max(2L, this.windowSeconds + this.lockoutSeconds));
+        Ticker clockTicker = () -> {
+            Instant now = Instant.now(this.clock);
+            return now.getEpochSecond() * 1_000_000_000L + now.getNano();
+        };
+        this.accountOriginBuckets = Caffeine.newBuilder()
+                .maximumSize(this.maxBuckets)
+                .expireAfterAccess(expiration)
+                .ticker(clockTicker)
+                .build();
+        this.ipBuckets = Caffeine.newBuilder()
+                .maximumSize(this.maxBuckets)
+                .expireAfterAccess(expiration)
+                .ticker(clockTicker)
+                .build();
     }
 
     /**
@@ -61,56 +82,82 @@ public class InMemoryLoginRateLimiter implements LoginRateLimiter {
         this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
+    public long estimatedAccountBucketCount() {
+        accountOriginBuckets.cleanUp();
+        return accountOriginBuckets.estimatedSize();
+    }
+
+    public long estimatedIpBucketCount() {
+        ipBuckets.cleanUp();
+        return ipBuckets.estimatedSize();
+    }
+
+    public long getMaxBuckets() {
+        return maxBuckets;
+    }
+
     @Override
     public RateLimitDecision checkAllowed(String normalizedEmail, String clientOrigin) {
-        Instant now = Instant.now(clock);
-        String origin = normalizeOrigin(clientOrigin);
-        String accountKey = buildCompositeKey(normalizedEmail, origin);
+        try {
+            Instant now = Instant.now(clock);
+            String origin = normalizeOrigin(clientOrigin);
+            String accountKey = buildCompositeKey(normalizedEmail, origin);
 
-        RateLimitDecision compositeDecision = inspectBucket(accountOriginBuckets.get(accountKey), now, maxFailures);
-        if (!compositeDecision.allowed()) {
-            return compositeDecision;
+            RateLimitDecision compositeDecision = inspectBucket(accountOriginBuckets.getIfPresent(accountKey), now, maxFailures);
+            if (!compositeDecision.allowed()) {
+                return compositeDecision;
+            }
+            RateLimitDecision ipDecision = inspectBucket(ipBuckets.getIfPresent(origin), now, maxFailuresPerIp);
+            if (!ipDecision.allowed()) {
+                return ipDecision;
+            }
+            return RateLimitDecision.allow(Math.min(compositeDecision.remainingAttempts(), ipDecision.remainingAttempts()));
+        } catch (RuntimeException ex) {
+            log.error("AUTH_RATE_LIMIT_FAIL_CLOSED operation=checkAllowed reason={}", ex.getClass().getSimpleName());
+            return RateLimitDecision.block(lockoutSeconds);
         }
-        RateLimitDecision ipDecision = inspectBucket(ipBuckets.get(origin), now, maxFailuresPerIp);
-        if (!ipDecision.allowed()) {
-            return ipDecision;
-        }
-        return RateLimitDecision.allow(Math.min(compositeDecision.remainingAttempts(), ipDecision.remainingAttempts()));
     }
 
     @Override
     public RateLimitDecision recordFailure(String normalizedEmail, String clientOrigin) {
-        Instant now = Instant.now(clock);
-        String origin = normalizeOrigin(clientOrigin);
-        String accountKey = buildCompositeKey(normalizedEmail, origin);
+        try {
+            Instant now = Instant.now(clock);
+            String origin = normalizeOrigin(clientOrigin);
+            String accountKey = buildCompositeKey(normalizedEmail, origin);
 
-        RateLimitDecision compositeDecision = recordInBucket(accountOriginBuckets, accountKey, now, maxFailures);
-        RateLimitDecision ipDecision = recordInBucket(ipBuckets, origin, now, maxFailuresPerIp);
+            RateLimitDecision compositeDecision = recordInBucket(accountOriginBuckets, accountKey, now, maxFailures);
+            RateLimitDecision ipDecision = recordInBucket(ipBuckets, origin, now, maxFailuresPerIp);
 
-        if (!compositeDecision.allowed()) {
-            log.warn("AUTH_LOGIN_RATE_LIMITED scope=account_origin emailHash={} origin={} retryAfterSeconds={}",
-                    hashForLog(normalizedEmail), origin, compositeDecision.retryAfterSeconds());
-            return compositeDecision;
+            if (!compositeDecision.allowed()) {
+                log.warn("AUTH_LOGIN_RATE_LIMITED scope=account_origin emailHash={} origin={} retryAfterSeconds={}",
+                        hashForLog(normalizedEmail), origin, compositeDecision.retryAfterSeconds());
+                return compositeDecision;
+            }
+            if (!ipDecision.allowed()) {
+                log.warn("AUTH_LOGIN_RATE_LIMITED scope=origin origin={} retryAfterSeconds={}",
+                        origin, ipDecision.retryAfterSeconds());
+                return ipDecision;
+            }
+            return RateLimitDecision.allow(Math.min(compositeDecision.remainingAttempts(), ipDecision.remainingAttempts()));
+        } catch (RuntimeException ex) {
+            log.error("AUTH_RATE_LIMIT_FAIL_CLOSED operation=recordFailure reason={}", ex.getClass().getSimpleName());
+            return RateLimitDecision.block(lockoutSeconds);
         }
-        if (!ipDecision.allowed()) {
-            log.warn("AUTH_LOGIN_RATE_LIMITED scope=origin origin={} retryAfterSeconds={}",
-                    origin, ipDecision.retryAfterSeconds());
-            return ipDecision;
-        }
-        return RateLimitDecision.allow(Math.min(compositeDecision.remainingAttempts(), ipDecision.remainingAttempts()));
     }
 
     @Override
     public void recordSuccess(String normalizedEmail, String clientOrigin) {
         String origin = normalizeOrigin(clientOrigin);
         String accountKey = buildCompositeKey(normalizedEmail, origin);
-        accountOriginBuckets.remove(accountKey);
+        accountOriginBuckets.invalidate(accountKey);
     }
 
     @Override
     public void reset() {
-        accountOriginBuckets.clear();
-        ipBuckets.clear();
+        accountOriginBuckets.invalidateAll();
+        ipBuckets.invalidateAll();
+        accountOriginBuckets.cleanUp();
+        ipBuckets.cleanUp();
     }
 
     private RateLimitDecision inspectBucket(Bucket bucket, Instant now, int limit) {
@@ -132,11 +179,11 @@ public class InMemoryLoginRateLimiter implements LoginRateLimiter {
     }
 
     private RateLimitDecision recordInBucket(
-            ConcurrentHashMap<String, Bucket> map,
+            Cache<String, Bucket> cache,
             String key,
             Instant now,
             int limit) {
-        Bucket bucket = map.computeIfAbsent(key, k -> new Bucket());
+        Bucket bucket = cache.get(key, k -> new Bucket());
         synchronized (bucket) {
             pruneOldAttempts(bucket, now);
             if (bucket.blockedUntil != null && now.isBefore(bucket.blockedUntil)) {

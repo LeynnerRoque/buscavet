@@ -2,6 +2,7 @@ package br.com.buscavet.application.service;
 
 import br.com.buscavet.domain.model.templates.VerifiedSession;
 import br.com.buscavet.domain.repository.RevokedSessionRepository;
+import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -14,12 +15,27 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 @ApplicationScoped
 public class SessionTokenService {
     private static final String HMAC_ALG = "HmacSHA256";
+    private static final int MIN_SECRET_BYTES = 32;
+    private static final int MIN_DISTINCT_CHARS = 8;
+    private static final List<String> FORBIDDEN_PROD_PATTERNS = List.of(
+            "dev-only",
+            "local-dev",
+            "test-only",
+            "change-in-production",
+            "changeme",
+            "placeholder",
+            "default-secret",
+            "secret-key",
+            "buscavet-dev",
+            "example");
 
     private final byte[] secretBytes;
     private final long ttlSeconds;
@@ -31,9 +47,55 @@ public class SessionTokenService {
             @ConfigProperty(name = "buscavet.auth.jwt-secret") String secret,
             @ConfigProperty(name = "buscavet.auth.token-ttl-seconds", defaultValue = "86400") long ttlSeconds,
             RevokedSessionRepository revokedSessionRepository) {
-        this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
+        this(secret, ttlSeconds, revokedSessionRepository, isProductionProfile());
+    }
+
+    public SessionTokenService(
+            String secret,
+            long ttlSeconds,
+            RevokedSessionRepository revokedSessionRepository,
+            boolean productionMode) {
+        this.secretBytes = validateSecret(secret, productionMode);
         this.ttlSeconds = ttlSeconds;
         this.revokedSessionRepository = revokedSessionRepository;
+    }
+
+    private static boolean isProductionProfile() {
+        List<String> profiles = ConfigUtils.getProfiles();
+        return profiles.contains("prod") || (!profiles.contains("dev") && !profiles.contains("test"));
+    }
+
+    /**
+     * Validates cryptographic strength and rejects empty, short, low-entropy, or
+     * placeholder secrets.
+     * Never includes the secret value in exception messages or logs.
+     */
+    public static byte[] validateSecret(String secret, boolean productionMode) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "BUSCAVET_JWT_SECRET não configurado. Defina uma chave criptográfica forte antes de iniciar a aplicação.");
+        }
+        String trimmed = secret.trim();
+        byte[] bytes = trimmed.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "BUSCAVET_JWT_SECRET inválido: a chave deve ter no mínimo 32 bytes (256 bits).");
+        }
+        long distinctChars = trimmed.chars().distinct().count();
+        if (distinctChars < MIN_DISTINCT_CHARS) {
+            throw new IllegalStateException(
+                    "BUSCAVET_JWT_SECRET inválido: entropia insuficiente para assinatura HMAC-SHA256.");
+        }
+        if (productionMode) {
+            String lower = trimmed.toLowerCase(Locale.ROOT);
+            for (String forbidden : FORBIDDEN_PROD_PATTERNS) {
+                if (lower.contains(forbidden)) {
+                    throw new IllegalStateException(
+                            "BUSCAVET_JWT_SECRET inválido para produção: chave padrão ou placeholder não permitida.");
+                }
+            }
+        }
+        return bytes;
     }
 
     /**
@@ -46,9 +108,11 @@ public class SessionTokenService {
     public String issueToken(Long accountId, String email) {
         long expiresAt = Instant.now(clock).getEpochSecond() + ttlSeconds;
         String sessionId = UUID.randomUUID().toString();
-        String emailB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(email.getBytes(StandardCharsets.UTF_8));
+        String emailB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(email.getBytes(StandardCharsets.UTF_8));
         String payload = accountId + ":" + emailB64 + ":" + expiresAt + ":" + sessionId;
-        String payloadB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String signature = sign(payloadB64);
         return payloadB64 + "." + signature;
     }
@@ -70,8 +134,10 @@ public class SessionTokenService {
     }
 
     /**
-     * Revokes a single session on the server side without affecting other active sessions of the same user.
-     * Stores only the sessionId (UUID or SHA-256 hash for legacy tokens), never the raw token.
+     * Revokes a single session on the server side without affecting other active
+     * sessions of the same user.
+     * Stores only the sessionId (UUID or SHA-256 hash for legacy tokens), never the
+     * raw token.
      */
     public boolean revokeToken(String token) {
         Optional<VerifiedSession> parsed = parseAndVerifySignature(token, false);
@@ -96,7 +162,8 @@ public class SessionTokenService {
         String payloadB64 = parts[0];
         String signature = parts[1];
         String expectedSignature = sign(payloadB64);
-        if (!MessageDigest.isEqual(signature.getBytes(StandardCharsets.UTF_8), expectedSignature.getBytes(StandardCharsets.UTF_8))) {
+        if (!MessageDigest.isEqual(signature.getBytes(StandardCharsets.UTF_8),
+                expectedSignature.getBytes(StandardCharsets.UTF_8))) {
             return Optional.empty();
         }
         try {

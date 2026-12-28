@@ -2,12 +2,16 @@ package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.dto.VetCreateRequest;
 import br.com.buscavet.application.dto.VetResponse;
+import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.application.service.VetService;
+import br.com.buscavet.domain.model.enums.AccountRole;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -29,10 +33,12 @@ import java.util.List;
 @Tag(name = "Veterinários", description = "Consulta e gerenciamento de veterinários")
 public class VetResource {
     private final VetService service;
+    private final SessionAuthenticationService sessionAuth;
 
     @Inject
-    public VetResource(VetService service) {
+    public VetResource(VetService service, SessionAuthenticationService sessionAuth) {
         this.service = service;
+        this.sessionAuth = sessionAuth;
     }
 
     @GET
@@ -60,9 +66,14 @@ public class VetResource {
 
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
-    @Operation(summary = "Cadastrar novo veterinário")
-    public Response create(VetCreateRequest request, @Context UriInfo uriInfo) {
-        VetResponse created = service.create(request);
+    @Operation(summary = "Cadastrar novo veterinário (requer sessão autenticada VETERINARIAN)")
+    public Response create(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            VetCreateRequest request,
+            @Context UriInfo uriInfo) {
+        Long ownerAccountId = sessionAuth.requireAccountId(authorization, cookieToken, AccountRole.VETERINARIAN);
+        VetResponse created = service.create(request, ownerAccountId);
         return Response.created(uriInfo.getAbsolutePathBuilder().path(created.id().toString()).build())
                 .entity(created)
                 .build();
@@ -71,17 +82,26 @@ public class VetResource {
     @PUT
     @Path("/{id}")
     @Consumes(MediaType.APPLICATION_JSON)
-    @Operation(summary = "Atualizar dados de um veterinário existente")
-    public VetResponse update(@PathParam("id") long id, VetCreateRequest request) {
-        return service.update(id, request)
+    @Operation(summary = "Atualizar dados de um veterinário existente (somente proprietário autenticado)")
+    public VetResponse update(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id,
+            VetCreateRequest request) {
+        Long accountId = sessionAuth.requireAccountId(authorization, cookieToken, AccountRole.VETERINARIAN);
+        return service.update(id, request, accountId)
                 .orElseThrow(() -> new NotFoundException("Veterinarian not found"));
     }
 
     @DELETE
     @Path("/{id}")
-    @Operation(summary = "Remover veterinário por ID")
-    public Response delete(@PathParam("id") long id) {
-        if (!service.delete(id)) {
+    @Operation(summary = "Remover veterinário por ID (somente proprietário autenticado)")
+    public Response delete(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id) {
+        Long accountId = sessionAuth.requireAccountId(authorization, cookieToken, AccountRole.VETERINARIAN);
+        if (!service.delete(id, accountId)) {
             throw new NotFoundException("Veterinarian not found");
         }
         return Response.noContent().build();

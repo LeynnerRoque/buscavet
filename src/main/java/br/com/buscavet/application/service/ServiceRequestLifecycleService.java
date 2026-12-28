@@ -12,6 +12,7 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsRespon
 import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReviewResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.TravelSessionResponse;
+import br.com.buscavet.application.exception.RateLimitExceededException;
 import br.com.buscavet.domain.model.enums.AccountRole;
 import br.com.buscavet.domain.model.templates.*;
 import br.com.buscavet.domain.model.enums.NotificationType;
@@ -27,6 +28,8 @@ import br.com.buscavet.domain.repository.TutorProfileRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;
 import br.com.buscavet.domain.service.DistanceCalculator;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
@@ -36,6 +39,7 @@ import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -46,11 +50,14 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -77,6 +84,10 @@ public class ServiceRequestLifecycleService {
     private final ServiceChatService chatService;
     private final ServiceReviewService reviewService;
     private final UserNotificationService notificationService;
+    private final int maxRequestsPerWindow;
+    private final long requestRateWindowSeconds;
+    private final long duplicateWindowSeconds;
+    private final Cache<Long, Deque<Instant>> tutorCreationRateBuckets;
 
     @Inject
     public ServiceRequestLifecycleService(
@@ -92,7 +103,11 @@ public class ServiceRequestLifecycleService {
             ServiceTravelService travelService,
             ServiceChatService chatService,
             ServiceReviewService reviewService,
-            UserNotificationService notificationService) {
+            UserNotificationService notificationService,
+            @ConfigProperty(name = "buscavet.requests.rate-limit.max-per-window", defaultValue = "15") int maxRequestsPerWindow,
+            @ConfigProperty(name = "buscavet.requests.rate-limit.window-seconds", defaultValue = "600") long requestRateWindowSeconds,
+            @ConfigProperty(name = "buscavet.requests.rate-limit.max-buckets", defaultValue = "10000") long requestRateMaxBuckets,
+            @ConfigProperty(name = "buscavet.requests.duplicate-window-seconds", defaultValue = "60") long duplicateWindowSeconds) {
         this.requestRepository = requestRepository;
         this.eventRepository = eventRepository;
         this.vetProfileRepository = vetProfileRepository;
@@ -106,6 +121,17 @@ public class ServiceRequestLifecycleService {
         this.chatService = chatService;
         this.reviewService = reviewService;
         this.notificationService = notificationService;
+        this.maxRequestsPerWindow = Math.max(1, maxRequestsPerWindow);
+        this.requestRateWindowSeconds = Math.max(1L, requestRateWindowSeconds);
+        this.duplicateWindowSeconds = Math.max(0L, duplicateWindowSeconds);
+        this.tutorCreationRateBuckets = Caffeine.newBuilder()
+                .maximumSize(Math.max(100L, requestRateMaxBuckets))
+                .expireAfterAccess(Duration.ofSeconds(Math.max(60L, this.requestRateWindowSeconds * 2)))
+                .build();
+    }
+
+    public void resetCreationRateLimit() {
+        tutorCreationRateBuckets.invalidateAll();
     }
 
     public AvailabilityResponse getAvailability(long vetProfileId, String dateStr) {
@@ -301,6 +327,19 @@ public class ServiceRequestLifecycleService {
         String insuranceName = cleanOptional(payload.insuranceName(), 120);
 
         Instant now = Instant.now();
+        enforceTutorCreationRateLimit(tutorAccountId, now);
+        rejectRecentDuplicateRequest(
+                tutorAccountId,
+                vetProfile.id(),
+                resolvedPetId,
+                petName,
+                requestedSpecialty,
+                modality,
+                urgency,
+                scheduledAt,
+                reason,
+                now
+        );
         Instant expiresAt;
         if (payload.expiresInSeconds() != null && payload.expiresInSeconds() >= 1 && payload.expiresInSeconds() <= 86400) {
             expiresAt = now.plusSeconds(payload.expiresInSeconds());
@@ -1082,6 +1121,74 @@ public class ServiceRequestLifecycleService {
 
     private String resolveVetName(Long vetProfileId) {
         return vetProfileRepository.findProfileById(vetProfileId).map(VetProfile::nome).orElse("Veterinário");
+    }
+
+    private void enforceTutorCreationRateLimit(Long tutorAccountId, Instant now) {
+        Deque<Instant> timestamps = tutorCreationRateBuckets.get(tutorAccountId, k -> new ArrayDeque<>());
+        synchronized (timestamps) {
+            Instant cutoff = now.minusSeconds(requestRateWindowSeconds);
+            while (!timestamps.isEmpty() && !timestamps.peekFirst().isAfter(cutoff)) {
+                timestamps.pollFirst();
+            }
+            if (timestamps.size() >= maxRequestsPerWindow) {
+                Instant oldest = timestamps.peekFirst();
+                long retryAfter = oldest == null
+                        ? requestRateWindowSeconds
+                        : Math.max(1L, requestRateWindowSeconds - Duration.between(oldest, now).getSeconds());
+                throw new RateLimitExceededException(
+                        "Muitas solicitações de atendimento em um curto período. Aguarde antes de enviar um novo chamado.",
+                        retryAfter
+                );
+            }
+            timestamps.addLast(now);
+        }
+    }
+
+    private void rejectRecentDuplicateRequest(
+            Long tutorAccountId,
+            Long vetProfileId,
+            Long petId,
+            String petName,
+            String specialty,
+            ServiceModality modality,
+            ServiceUrgency urgency,
+            Instant scheduledAt,
+            String reason,
+            Instant now) {
+        if (duplicateWindowSeconds <= 0) {
+            return;
+        }
+        Instant cutoff = now.minusSeconds(duplicateWindowSeconds);
+        List<ServiceRequestItem> existing = requestRepository.findByTutorAccountId(tutorAccountId);
+        for (ServiceRequestItem item : existing) {
+            if (item.status() != ServiceRequestStatus.PENDING) {
+                continue;
+            }
+            if (item.requestedAt() == null || item.requestedAt().isBefore(cutoff)) {
+                continue;
+            }
+            boolean sameVet = Objects.equals(item.vetProfileId(), vetProfileId);
+            boolean samePet = petId != null
+                    ? Objects.equals(item.petId(), petId)
+                    : (item.petId() == null && equalsIgnoreCaseSafe(item.petName(), petName));
+            boolean sameSpecialty = equalsIgnoreCaseSafe(item.specialty(), specialty);
+            boolean sameModality = item.modality() == modality;
+            boolean sameUrgency = item.urgency() == urgency;
+            boolean sameSchedule = Objects.equals(item.scheduledAt(), scheduledAt);
+            boolean sameReason = equalsIgnoreCaseSafe(item.reason(), reason);
+            if (sameVet && samePet && sameSpecialty && sameModality && sameUrgency && sameSchedule && sameReason) {
+                throw new ClientErrorException(
+                        "Já existe uma solicitação idêntica pendente para este veterinário. Aguarde antes de reenviar.",
+                        Response.Status.CONFLICT
+                );
+            }
+        }
+    }
+
+    private static boolean equalsIgnoreCaseSafe(String a, String b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.trim().equalsIgnoreCase(b.trim());
     }
 
     private Object lockFor(long requestId) {

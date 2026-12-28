@@ -26,6 +26,9 @@ public class VetJpaEntity extends PanacheEntityBase {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     public Long id;
 
+    @Column(name = "owner_account_id")
+    public Long ownerAccountId;
+
     @Column(nullable = false, length = 80)
     public String crmv;
 
