@@ -57,7 +57,8 @@ public class EmailOutboxWorker {
                 item.sentAt = Instant.now();
                 item.lastError = null;
             } catch (Exception ex) {
-                log.warn("Failed to send email to {}", item.recipientEmail, ex);
+                log.warn("EMAIL_OUTBOX_SEND_FAILED outboxId={} idempotencyKey={} attempts={} errorType={}",
+                        item.id, item.idempotencyKey, item.attempts, ex.getClass().getSimpleName());
                 String err = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
                 item.lastError = err.length() > 2000 ? err.substring(0, 2000) : err;
                 if (item.attempts >= maxAttempts) {

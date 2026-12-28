@@ -6,13 +6,11 @@
   "app.registerVet": "Register veterinarian",
   "app.openLeftMenu": "Open side menu",
   "app.close": "Close",
-
   "hero.titlePrefix": "Veterinary clinics",
   "hero.titleHighlight": "near you",
   "hero.searching": "Searching establishments in the area…",
   "hero.foundSingular": "{count} establishment found in this area",
   "hero.foundPlural": "{count} establishments found in this area",
-
   "search.label": "Search city, neighborhood or postal code",
   "search.placeholder": "City, neighborhood or ZIP",
   "search.button": "Search",
@@ -23,10 +21,8 @@
   "search.unavailable": "Address search service is currently unavailable. Please try again.",
   "search.invalidCoords": "The API returned invalid coordinates for this location.",
   "search.loadFailed": "Location found, but establishments could not be loaded.",
-
   "actions.myLocation": "My location",
   "actions.filters": "Filters",
-
   "map.sectionLabel": "Map of nearby veterinary clinics",
   "map.ariaLabel": "Interactive map of veterinary establishments",
   "map.viewModeGroup": "Map view mode",
@@ -46,7 +42,6 @@
   "map.statusFetchError": "Could not update establishments right now.",
   "map.statusViewportError": "Could not update establishments in this area.",
   "map.vetCreated": "Registration completed and marker added to the map.",
-
   "menu.eyebrow": "MENU",
   "menu.ariaLabel": "Main menu",
   "menu.optionsAriaLabel": "Menu options",
@@ -60,7 +55,6 @@
   "menu.placeholder.help": "The help center will be available soon.",
   "menu.placeholder.ai": "The AI assistant will be available soon.",
   "menu.placeholder.default": "Coming soon.",
-
   "filters.title": "Filters",
   "filters.ariaLabel": "Search filters",
   "filters.closeAriaLabel": "Close filters",
@@ -82,7 +76,6 @@
   "filters.distance": "Distance",
   "filters.reset": "Clear",
   "filters.apply": "Apply filters",
-
   "vetForm.title": "Register professional",
   "vetForm.ariaLabel": "Veterinarian registration",
   "vetForm.closeAriaLabel": "Close registration",
@@ -110,7 +103,6 @@
   "vetForm.pickPrompt": "Click on the map to mark the clinic location.",
   "vetForm.selectSpecialty": "Select at least one specialty.",
   "vetForm.saving": "Saving registration…",
-
   "profile.panelAriaLabel": "Establishment or professional details",
   "profile.closeAriaLabel": "Close details",
   "profile.openNow": "Open now",
@@ -146,14 +138,12 @@
   "profile.dataSource": "Data source: {value}",
   "profile.lastUpdated": "Last updated: {value}",
   "profile.buscavetSource": "Data source: BuscaVet Registry",
-
   "establishment.type.CLINIC": "Veterinary Clinic",
   "establishment.type.HOSPITAL": "Veterinary Hospital",
   "establishment.type.OFFICE": "Veterinary Office",
   "establishment.type.PET_SHOP_VET": "Pet Shop with Vet Care",
   "establishment.type.EMERGENCY_CENTER": "Veterinary Emergency Center",
   "establishment.type.OTHER": "Veterinary Establishment",
-
   "establishment.precision.OSM_EXATO": "Exact location (OSM)",
   "establishment.precision.ENDERECO_EXATO": "Exact address (IBGE)",
   "establishment.precision.NUMERO_APROXIMADO": "Approximate street number",
@@ -161,10 +151,8 @@
   "establishment.precision.CEP_CNEFE": "Postal code area (IBGE)",
   "establishment.precision.BAIRRO_CNEFE": "Neighborhood (IBGE)",
   "establishment.precision.MUNICIPIO_IBGE": "City center (IBGE)",
-
   "common.notInformed": "Not informed",
   "common.yes": "Yes",
-
   "settings.title": "Settings",
   "settings.ariaLabel": "Settings center",
   "settings.closeAriaLabel": "Close settings",
@@ -172,14 +160,12 @@
   "settings.resetDefaults": "Reset defaults",
   "settings.saved": "Preferences saved automatically.",
   "settings.restored": "Default settings restored.",
-
   "appearance.title": "Appearance",
   "appearance.theme": "Interface and map theme",
   "appearance.light": "Light",
   "appearance.dark": "Dark",
   "appearance.system": "Automatic",
   "appearance.systemHint": "Automatically follows your operating system light or dark appearance.",
-
   "accessibility.title": "Accessibility",
   "accessibility.fontSize": "Font size",
   "accessibility.fontSmall": "Small",
@@ -188,14 +174,12 @@
   "accessibility.reducedMotion": "Reduce motion",
   "accessibility.reducedMotionDesc": "Disables smooth transitions, marker pulsing, and camera animations.",
   "accessibility.systemReducedMotionActive": "Your operating system already requests reduced motion.",
-
   "language.title": "Language",
   "language.select": "Interface language",
   "language.hint": "Original business names and street addresses remain unchanged.",
   "language.ptBR": "Português (Brasil)",
   "language.en": "English",
   "language.es": "Español",
-
   "mapPrefs.title": "Map preferences",
   "mapPrefs.initialView": "Initial view",
   "mapPrefs.view2d": "2D",
@@ -234,7 +218,7 @@
   "auth.email": "Email",
   "auth.emailPlaceholder": "you@example.com",
   "auth.password": "Password",
-  "auth.passwordPlaceholder": "At least 6 characters",
+  "auth.passwordPlaceholder": "At least 10 characters (letters and numbers)",
   "auth.phoneOptional": "Phone / WhatsApp (optional)",
   "auth.phonePlaceholder": "(11) 99999-0000",
   "auth.cityOptional": "City (optional)",

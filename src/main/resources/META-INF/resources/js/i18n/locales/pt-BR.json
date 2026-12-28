@@ -218,7 +218,7 @@
   "auth.email": "E-mail",
   "auth.emailPlaceholder": "seuemail@exemplo.com.br",
   "auth.password": "Senha",
-  "auth.passwordPlaceholder": "Mínimo de 6 caracteres",
+  "auth.passwordPlaceholder": "Mínimo de 10 caracteres (letras e números)",
   "auth.phoneOptional": "Telefone / WhatsApp (opcional)",
   "auth.phonePlaceholder": "(11) 99999-0000",
   "auth.cityOptional": "Cidade (opcional)",

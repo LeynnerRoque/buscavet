@@ -82,6 +82,23 @@ class OidcExchangeSecurityTest {
                 .then()
                 .statusCode(200)
                 .body("email", equalTo(email));
+
+        // BV-AUD-012: Replaying the exact same ID Token a second time must be blocked (401)
+        given()
+                .contentType(ContentType.JSON)
+                .cookie(AuthResource.OIDC_STATE_COOKIE, state)
+                .body(Map.of(
+                        "provider", "GOOGLE",
+                        "idToken", idToken,
+                        "nonce", nonce,
+                        "state", state,
+                        "role", "TUTOR"
+                ))
+                .when()
+                .post("/api/auth/oidc/exchange")
+                .then()
+                .statusCode(401)
+                .header("Set-Cookie", Matchers.nullValue());
     }
 
     @Test

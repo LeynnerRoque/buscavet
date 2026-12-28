@@ -20,6 +20,8 @@ import br.com.buscavet.domain.repository.PetRepository;
 import br.com.buscavet.domain.repository.TutorProfileRepository;
 import br.com.buscavet.domain.repository.VetAccountRepository;
 import br.com.buscavet.domain.repository.VetProfileRepository;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.quarkus.elytron.security.common.BcryptUtil;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -29,8 +31,12 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +48,15 @@ import java.util.regex.Pattern;
 @Slf4j
 public class AuthService {
     private static final Pattern SIMPLE_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    public static final int MIN_PASSWORD_LENGTH = 10;
+    public static final int MAX_PASSWORD_LENGTH = 128;
+    private static final Set<String> WEAK_PASSWORD_BLOCKLIST = Set.of(
+            "1234567890", "12345678901", "123456789012",
+            "password12", "password123", "password1234",
+            "qwerty1234", "qwerty12345", "admin12345",
+            "buscavet123", "buscavet2026", "senha12345",
+            "senha123456", "iloveyou12", "abcdef1234"
+    );
 
     private final VetAccountRepository accountRepository;
     private final VetProfileRepository profileRepository;
@@ -50,6 +65,9 @@ public class AuthService {
     private final SessionTokenService tokenService;
     private final LoginRateLimiter loginRateLimiter;
     private final OidcIdTokenVerifier oidcIdTokenVerifier;
+    private volatile int maxRegistrationsPerWindow;
+    private final long registerRateWindowSeconds;
+    private final Cache<String, Deque<Instant>> registerRateBuckets;
 
     @Inject
     public AuthService(
@@ -59,7 +77,10 @@ public class AuthService {
             PetRepository petRepository,
             SessionTokenService tokenService,
             LoginRateLimiter loginRateLimiter,
-            OidcIdTokenVerifier oidcIdTokenVerifier) {
+            OidcIdTokenVerifier oidcIdTokenVerifier,
+            @ConfigProperty(name = "buscavet.auth.register-rate-limit.max-per-window", defaultValue = "10") int maxRegistrationsPerWindow,
+            @ConfigProperty(name = "buscavet.auth.register-rate-limit.window-seconds", defaultValue = "900") long registerRateWindowSeconds,
+            @ConfigProperty(name = "buscavet.auth.register-rate-limit.max-buckets", defaultValue = "10000") long registerRateMaxBuckets) {
         this.accountRepository = accountRepository;
         this.profileRepository = profileRepository;
         this.tutorProfileRepository = tutorProfileRepository;
@@ -67,10 +88,31 @@ public class AuthService {
         this.tokenService = tokenService;
         this.loginRateLimiter = loginRateLimiter;
         this.oidcIdTokenVerifier = oidcIdTokenVerifier;
+        this.maxRegistrationsPerWindow = Math.max(1, maxRegistrationsPerWindow);
+        this.registerRateWindowSeconds = Math.max(1L, registerRateWindowSeconds);
+        this.registerRateBuckets = Caffeine.newBuilder()
+                .maximumSize(Math.max(100L, registerRateMaxBuckets))
+                .expireAfterAccess(Duration.ofSeconds(Math.max(60L, this.registerRateWindowSeconds * 2)))
+                .build();
+    }
+
+    public void setMaxRegistrationsPerWindowForTest(int max) {
+        this.maxRegistrationsPerWindow = Math.max(1, max);
+    }
+
+    public void resetRegisterRateLimit() {
+        registerRateBuckets.invalidateAll();
+        registerRateBuckets.cleanUp();
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
+        return register(request, "internal");
+    }
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request, String clientOrigin) {
+        enforceRegisterRateLimit(clientOrigin);
         if (request == null || isBlank(request.email()) || isBlank(request.password()) || isBlank(request.fullName())) {
             throw new BadRequestException("Nome completo, e-mail e senha são obrigatórios");
         }
@@ -82,9 +124,7 @@ public class AuthService {
         if (normalizedEmail.length() > 180 || !SIMPLE_EMAIL.matcher(normalizedEmail).matches()) {
             throw new BadRequestException("Informe um endereço de e-mail válido");
         }
-        if (request.password().length() < 6) {
-            throw new BadRequestException("A senha deve ter pelo menos 6 caracteres");
-        }
+        validatePasswordStrength(request.password());
 
         AccountRole targetRole = AccountRole.fromStringOrDefault(request.role(), AccountRole.VETERINARIAN);
         if (request.role() != null && !request.role().isBlank()
@@ -140,6 +180,54 @@ public class AuthService {
 
         log.info("AUTH_REGISTER_SUCCESS accountId={} provider=EMAIL role={}", saved.id(), targetRole.name());
         return buildAuthResponse(saved);
+    }
+
+    private void enforceRegisterRateLimit(String clientOrigin) {
+        String key = (clientOrigin == null || clientOrigin.isBlank()) ? "unknown" : clientOrigin.trim().toLowerCase(Locale.ROOT);
+        Instant now = Instant.now();
+        Deque<Instant> timestamps = registerRateBuckets.get(key, k -> new ArrayDeque<>());
+        synchronized (timestamps) {
+            Instant cutoff = now.minusSeconds(registerRateWindowSeconds);
+            while (!timestamps.isEmpty() && !timestamps.peekFirst().isAfter(cutoff)) {
+                timestamps.pollFirst();
+            }
+            if (timestamps.size() >= maxRegistrationsPerWindow) {
+                Instant oldest = timestamps.peekFirst();
+                long retryAfter = oldest == null
+                        ? registerRateWindowSeconds
+                        : Math.max(1L, registerRateWindowSeconds - Duration.between(oldest, now).getSeconds());
+                log.warn("AUTH_REGISTER_RATE_LIMITED origin={} retryAfterSeconds={}", key, retryAfter);
+                throw new RateLimitExceededException(
+                        "Muitas tentativas de cadastro a partir desta origem. Aguarde antes de tentar novamente.",
+                        retryAfter);
+            }
+            timestamps.addLast(now);
+        }
+    }
+
+    private static void validatePasswordStrength(String password) {
+        if (password.length() < MIN_PASSWORD_LENGTH) {
+            throw new BadRequestException("A senha deve ter pelo menos " + MIN_PASSWORD_LENGTH + " caracteres.");
+        }
+        if (password.length() > MAX_PASSWORD_LENGTH) {
+            throw new BadRequestException("A senha deve ter no máximo " + MAX_PASSWORD_LENGTH + " caracteres.");
+        }
+        boolean hasLetter = false;
+        boolean hasDigit = false;
+        for (int i = 0; i < password.length(); i++) {
+            char c = password.charAt(i);
+            if (Character.isLetter(c)) hasLetter = true;
+            if (Character.isDigit(c)) hasDigit = true;
+        }
+        if (!hasLetter || !hasDigit) {
+            throw new BadRequestException("A senha deve conter pelo menos uma letra e um número.");
+        }
+        if (password.chars().distinct().count() < 4) {
+            throw new BadRequestException("Escolha uma senha mais forte, evitando caracteres repetidos.");
+        }
+        if (WEAK_PASSWORD_BLOCKLIST.contains(password.trim().toLowerCase(Locale.ROOT))) {
+            throw new BadRequestException("Esta senha é muito comum. Escolha uma senha mais segura.");
+        }
     }
 
     @Transactional
