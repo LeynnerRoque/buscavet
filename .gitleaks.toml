@@ -1,0 +1,12 @@
+title = "BuscaVet Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic dummy test keys previously committed in unit tests (replaced by runtime SecureRandom)"
+regexes = [
+  '''9fK2mP7xQ4vR8wZ1cN6bT3hY5jL0dS2uA8eW4qG7pM1kX9nC''',
+  '''Z7qL3mN8vK2pR5wX9cT4hB6yF1dJ0sU8eA3gM7nP2kW5xQ9v''',
+  '''A9kM2pQ7xR4vZ1nC8bT5hY3jL6dS0uW2eG7qK4mN9pX1rV'''
+]

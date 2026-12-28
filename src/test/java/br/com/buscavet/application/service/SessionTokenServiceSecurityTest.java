@@ -3,7 +3,9 @@ package br.com.buscavet.application.service;
 import br.com.buscavet.domain.repository.RevokedSessionRepository;
 import org.junit.jupiter.api.Test;
 
+import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,7 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class SessionTokenServiceSecurityTest {
 
-    private static final String VALID_PROD_SECRET = "9fK2mP7xQ4vR8wZ1cN6bT3hY5jL0dS2uA8eW4qG7pM1kX9nC";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private static String generateEphemeralTestKey() {
+        byte[] bytes = new byte[36];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
 
     private static RevokedSessionRepository inMemoryRevokedRepo() {
         Set<String> revoked = ConcurrentHashMap.newKeySet();
@@ -88,19 +96,20 @@ class SessionTokenServiceSecurityTest {
 
     @Test
     void issuesAndValidatesTokensAcrossSimulatedRestartWithSameSecret() {
+        String validSecret = generateEphemeralTestKey();
+        String otherSecret = generateEphemeralTestKey();
         RevokedSessionRepository sharedRepo = inMemoryRevokedRepo();
-        SessionTokenService beforeRestart = new SessionTokenService(VALID_PROD_SECRET, 3600, sharedRepo, true);
+        SessionTokenService beforeRestart = new SessionTokenService(validSecret, 3600, sharedRepo, true);
 
         String token = beforeRestart.issueToken(42L, "vet@buscavet.test");
         assertEquals(Long.valueOf(42L), beforeRestart.verifyAndExtractAccountId(token));
 
         // Simulate restart: new service instance initialized with the same external secret
-        SessionTokenService afterRestart = new SessionTokenService(VALID_PROD_SECRET, 3600, sharedRepo, true);
+        SessionTokenService afterRestart = new SessionTokenService(validSecret, 3600, sharedRepo, true);
         assertEquals(Long.valueOf(42L), afterRestart.verifyAndExtractAccountId(token));
 
         // A different secret must reject the token
-        SessionTokenService differentKey = new SessionTokenService(
-                "Z7qL3mN8vK2pR5wX9cT4hB6yF1dJ0sU8eA3gM7nP2kW5xQ9v", 3600, sharedRepo, true);
+        SessionTokenService differentKey = new SessionTokenService(otherSecret, 3600, sharedRepo, true);
         assertNull(differentKey.verifyAndExtractAccountId(token));
     }
 }

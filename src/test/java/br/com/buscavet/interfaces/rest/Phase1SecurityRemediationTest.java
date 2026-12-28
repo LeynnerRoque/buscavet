@@ -18,11 +18,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -408,7 +410,9 @@ class Phase1SecurityRemediationTest {
 
     @Test
     void reloadEndpointEnforcesEnableFlagAdminTokenCooldownAndConcurrencyWithoutLoadingRealCsv() throws Exception {
-        String validAdminToken = "A9kM2pQ7xR4vZ1nC8bT5hY3jL6dS0uW2eG7qK4mN9pX1rV";
+        byte[] randomBytes = new byte[36];
+        new SecureRandom().nextBytes(randomBytes);
+        String validAdminToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
         AtomicInteger reloadInvocations = new AtomicInteger(0);
         CountDownLatch insideReload = new CountDownLatch(1);
         CountDownLatch releaseReload = new CountDownLatch(1);
