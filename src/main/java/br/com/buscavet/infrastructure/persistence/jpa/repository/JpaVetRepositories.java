@@ -20,6 +20,7 @@ import jakarta.inject.Inject;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -189,6 +190,26 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
     }
 
     @Override
+    public List<ServiceRequestItem> findDueForConfirmation(Instant cutoff) {
+        return requestRepo
+                .list("status = ?1 and declineDeadline is not null and declineDeadline <= ?2 order by declineDeadline asc",
+                        ServiceRequestStatus.SCHEDULED.name(), cutoff)
+                .stream()
+                .map(this::toRequest)
+                .toList();
+    }
+
+    @Override
+    public List<ServiceRequestItem> findExpiredPending(Instant cutoff) {
+        return requestRepo
+                .list("status = ?1 and expiresAt is not null and expiresAt <= ?2 order by expiresAt asc",
+                        ServiceRequestStatus.PENDING.name(), cutoff)
+                .stream()
+                .map(this::toRequest)
+                .toList();
+    }
+
+    @Override
     public ServiceRequestItem save(ServiceRequestItem item) {
         ServiceRequestEntity entity = item.id() != null
                 ? Optional.ofNullable(requestRepo.findById(item.id())).orElseGet(ServiceRequestEntity::new)
@@ -216,7 +237,11 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
         entity.searchLongitude = item.searchLongitude();
         entity.scheduledAt = item.scheduledAt();
         entity.durationMinutes = item.durationMinutes() == null ? 45 : item.durationMinutes();
+        entity.acceptedAt = item.acceptedAt();
+        entity.declineDeadline = item.declineDeadline();
         entity.confirmedAt = item.confirmedAt();
+        entity.declinedAt = item.declinedAt();
+        entity.declineReason = item.declineReason();
         entity.startedAt = item.startedAt();
         entity.completedAt = item.completedAt();
         entity.cancelledAt = item.cancelledAt();
@@ -301,7 +326,11 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
                 e.searchLongitude,
                 e.scheduledAt,
                 e.durationMinutes != null ? e.durationMinutes : 45,
+                e.acceptedAt,
+                e.declineDeadline,
                 e.confirmedAt,
+                e.declinedAt,
+                e.declineReason,
                 e.startedAt,
                 e.completedAt,
                 e.cancelledAt,

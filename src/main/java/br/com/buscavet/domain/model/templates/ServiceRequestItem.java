@@ -11,7 +11,7 @@ import java.time.Instant;
 /**
  * Unified aggregate representing a veterinary care lifecycle while explicitly distinguishing:
  * 1) Chamado (request metadata, pet, specialty, reason, decision)
- * 2) Agendamento (modality, urgency, scheduled/confirmed slot, masked vs full address)
+ * 2) Agendamento (modality, urgency, scheduled slot, acceptance, decline window deadline, definitive confirmation)
  * 3) Atendimento (execution timestamps, contracted original price, final closed price, optimistic lock version)
  */
 public record ServiceRequestItem(
@@ -39,7 +39,11 @@ public record ServiceRequestItem(
         Double searchLongitude,
         Instant scheduledAt,
         Integer durationMinutes,
+        Instant acceptedAt,
+        Instant declineDeadline,
         Instant confirmedAt,
+        Instant declinedAt,
+        String declineReason,
         Instant startedAt,
         Instant completedAt,
         Instant cancelledAt,
@@ -59,8 +63,62 @@ public record ServiceRequestItem(
     }
 
     /**
-     * Effective contracted base price (uses immutable originalPrice snapshot; falls back to legacy estimatedValue only for pre-existing records).
+     * Backward-compatible 37-arg constructor for existing callers/tests.
      */
+    public ServiceRequestItem(
+            Long id,
+            Long vetProfileId,
+            Long vetAccountId,
+            Long tutorAccountId,
+            Long petId,
+            String tutorName,
+            String petName,
+            String petSpecies,
+            String specialty,
+            String serviceType,
+            ServiceModality modality,
+            ServiceUrgency urgency,
+            String insuranceName,
+            String reason,
+            String notes,
+            String serviceRegion,
+            String serviceAddress,
+            String serviceAccessNotes,
+            Double serviceLatitude,
+            Double serviceLongitude,
+            Double searchLatitude,
+            Double searchLongitude,
+            Instant scheduledAt,
+            Integer durationMinutes,
+            Instant confirmedAt,
+            Instant startedAt,
+            Instant completedAt,
+            Instant cancelledAt,
+            Instant expiresAt,
+            String rejectionReason,
+            String cancellationReason,
+            BigDecimal originalPrice,
+            BigDecimal finalPrice,
+            Double estimatedValue,
+            ServiceRequestStatus status,
+            Instant requestedAt,
+            long version
+    ) {
+        this(
+                id, vetProfileId, vetAccountId, tutorAccountId, petId,
+                tutorName, petName, petSpecies, specialty, serviceType,
+                modality, urgency, insuranceName, reason, notes,
+                serviceRegion, serviceAddress, serviceAccessNotes,
+                serviceLatitude, serviceLongitude, searchLatitude, searchLongitude,
+                scheduledAt, durationMinutes,
+                confirmedAt, null, confirmedAt, null, null,
+                startedAt, completedAt, cancelledAt, expiresAt,
+                rejectionReason, cancellationReason,
+                originalPrice, finalPrice, estimatedValue,
+                status, requestedAt, version
+        );
+    }
+
     public BigDecimal effectiveOriginalPrice() {
         if (originalPrice != null) {
             return originalPrice;
@@ -79,17 +137,30 @@ public record ServiceRequestItem(
         if (status == null || !status.allowsChatRead()) {
             return false;
         }
-        if (status == ServiceRequestStatus.CANCELLED && confirmedAt == null) {
+        if (status == ServiceRequestStatus.CANCELLED && acceptedAt == null && confirmedAt == null) {
+            return false;
+        }
+        if (status == ServiceRequestStatus.DECLINED && acceptedAt == null) {
             return false;
         }
         return true;
     }
 
     /**
-     * True only while the accepted appointment is actively open for live messaging (ACCEPTED, SCHEDULED, IN_PROGRESS).
+     * True only while the accepted/confirmed appointment is actively open for live messaging.
      */
     public boolean hasActiveChat() {
         return hasConfirmedVetAcceptance() && status.allowsChatSend();
+    }
+
+    /**
+     * True when a scheduled appointment was accepted and is still within its server-computed decline window.
+     */
+    public boolean isInDeclineWindow(Instant now) {
+        return status == ServiceRequestStatus.SCHEDULED
+                && declineDeadline != null
+                && now != null
+                && now.isBefore(declineDeadline);
     }
 
     public ServiceRequestItem(
@@ -118,7 +189,7 @@ public record ServiceRequestItem(
                 ServiceModality.CLINIC,
                 ServiceUrgency.IMMEDIATE,
                 insuranceName,
-                serviceType,
+                notes,
                 notes,
                 null,
                 null,
@@ -129,6 +200,10 @@ public record ServiceRequestItem(
                 null,
                 null,
                 45,
+                null,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,

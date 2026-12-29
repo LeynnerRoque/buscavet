@@ -4,14 +4,22 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Explicit lifecycle state machine for a veterinary service request / appointment.
- * Separates request decision (PENDING -> ACCEPTED/SCHEDULED/REJECTED/EXPIRED),
- * scheduling commitment (ACCEPTED/SCHEDULED), and care execution (IN_PROGRESS -> COMPLETED/NO_SHOW/CANCELLED).
+ * Explicit lifecycle state machine for a veterinary service request / scheduled appointment.
+ *
+ * Flow summary:
+ * - Immediate care: PENDING -> ACCEPTED -> IN_PROGRESS -> COMPLETED (or REJECTED/CANCELLED/EXPIRED/NO_SHOW)
+ * - Scheduled appointment:
+ *     PENDING -> SCHEDULED (vet accepted, decline window active)
+ *     SCHEDULED -> DECLINED (vet withdrew within declineDeadline)
+ *     SCHEDULED -> CONFIRMED (automatic confirmation once now >= declineDeadline)
+ *     SCHEDULED / CONFIRMED -> IN_PROGRESS -> COMPLETED (or CANCELLED / NO_SHOW)
  */
 public enum ServiceRequestStatus {
     PENDING,
     ACCEPTED,
     SCHEDULED,
+    CONFIRMED,
+    DECLINED,
     IN_PROGRESS,
     COMPLETED,
     REJECTED,
@@ -21,11 +29,12 @@ public enum ServiceRequestStatus {
 
     public Set<ServiceRequestStatus> allowedNextStates() {
         return switch (this) {
-            case PENDING -> EnumSet.of(ACCEPTED, SCHEDULED, REJECTED, CANCELLED, EXPIRED);
-            case ACCEPTED -> EnumSet.of(SCHEDULED, IN_PROGRESS, CANCELLED, NO_SHOW);
-            case SCHEDULED -> EnumSet.of(IN_PROGRESS, CANCELLED, NO_SHOW);
+            case PENDING -> EnumSet.of(ACCEPTED, SCHEDULED, CONFIRMED, REJECTED, CANCELLED, EXPIRED);
+            case ACCEPTED -> EnumSet.of(SCHEDULED, CONFIRMED, IN_PROGRESS, CANCELLED, NO_SHOW);
+            case SCHEDULED -> EnumSet.of(CONFIRMED, DECLINED, IN_PROGRESS, CANCELLED, NO_SHOW);
+            case CONFIRMED -> EnumSet.of(IN_PROGRESS, CANCELLED, NO_SHOW);
             case IN_PROGRESS -> EnumSet.of(COMPLETED, CANCELLED);
-            case COMPLETED, REJECTED, CANCELLED, EXPIRED, NO_SHOW -> EnumSet.noneOf(ServiceRequestStatus.class);
+            case COMPLETED, REJECTED, DECLINED, CANCELLED, EXPIRED, NO_SHOW -> EnumSet.noneOf(ServiceRequestStatus.class);
         };
     }
 
@@ -38,11 +47,11 @@ public enum ServiceRequestStatus {
     }
 
     public boolean isActiveScheduleSlot() {
-        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
+        return this == ACCEPTED || this == SCHEDULED || this == CONFIRMED || this == IN_PROGRESS;
     }
 
     public boolean revealsFullAddress() {
-        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS || this == COMPLETED || this == NO_SHOW;
+        return this == ACCEPTED || this == SCHEDULED || this == CONFIRMED || this == IN_PROGRESS || this == COMPLETED || this == NO_SHOW;
     }
 
     public boolean allowsChatRead() {
@@ -50,15 +59,15 @@ public enum ServiceRequestStatus {
     }
 
     public boolean allowsChatSend() {
-        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
+        return this == ACCEPTED || this == SCHEDULED || this == CONFIRMED || this == IN_PROGRESS;
     }
 
     public boolean allowsTravelTracking() {
-        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
+        return this == ACCEPTED || this == SCHEDULED || this == CONFIRMED || this == IN_PROGRESS;
     }
 
     public boolean allowsPriceAdjustments() {
-        return this == ACCEPTED || this == SCHEDULED || this == IN_PROGRESS;
+        return this == ACCEPTED || this == SCHEDULED || this == CONFIRMED || this == IN_PROGRESS;
     }
 
     public static ServiceRequestStatus fromStringOrLegacy(String raw) {
@@ -70,6 +79,8 @@ public enum ServiceRequestStatus {
             case "PENDENTE", "PENDING" -> PENDING;
             case "ACEITO", "ACCEPTED" -> ACCEPTED;
             case "AGENDADO", "SCHEDULED" -> SCHEDULED;
+            case "CONFIRMADO", "CONFIRMED" -> CONFIRMED;
+            case "DESISTIDO", "DECLINED" -> DECLINED;
             case "EM_ANDAMENTO", "IN_PROGRESS" -> IN_PROGRESS;
             case "CONCLUIDO", "COMPLETED" -> COMPLETED;
             case "RECUSADO", "REJECTED" -> REJECTED;

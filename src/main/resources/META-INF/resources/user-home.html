@@ -11,9 +11,9 @@
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
-    <link rel="stylesheet" href="/css/styles.css?v=20261228-pricing1">
+    <link rel="stylesheet" href="/css/styles.css?v=20261228-calendar1">
     <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
-    <script type="module" src="/js/user-home.js?v=20261228-pricing1"></script>
+    <script type="module" src="/js/user-home.js?v=20261228-calendar1"></script>
 </head>
 <body>
 <a class="skip-link" href="#user-home-main" data-i18n="app.skipToMap">Pular para o mapa</a>
@@ -210,15 +210,26 @@
                 <h2 data-i18n="tutor.tabCare">Meus Atendimentos</h2>
                 <p class="map-caption" data-i18n="care.tutorIntro">Acompanhe solicitações, agendamentos, deslocamento domiciliar, chat e avaliações.</p>
             </div>
-            <button type="button" class="text-button" id="refresh-tutor-care-btn" data-i18n="care.refreshButton">Atualizar</button>
+            <div class="tutor-care-toolbar-actions">
+                <div class="bv-cal-view-switch" role="group" aria-label="Modo de exibição dos atendimentos" data-i18n-aria-label="calendar.tutorViewModeAria">
+                    <button type="button" class="bv-cal-mode-btn is-active" id="tutor-care-mode-list" aria-pressed="true" data-i18n="calendar.listView">Lista</button>
+                    <button type="button" class="bv-cal-mode-btn" id="tutor-care-mode-calendar" aria-pressed="false" data-i18n="calendar.calendarView">Calendário</button>
+                </div>
+                <button type="button" class="text-button" id="refresh-tutor-care-btn" data-i18n="care.refreshButton">Atualizar</button>
+            </div>
         </div>
-        <div class="care-subtabs" role="tablist" aria-label="Categorias de atendimentos">
-            <button type="button" class="care-subtab is-active" data-care-bucket="pending"><span data-i18n="care.bucketPending">Solicitações</span> <span class="filter-count-badge" id="tutor-bucket-pending">0</span></button>
-            <button type="button" class="care-subtab" data-care-bucket="upcoming"><span data-i18n="care.bucketUpcoming">Próximos</span> <span class="filter-count-badge" id="tutor-bucket-upcoming">0</span></button>
-            <button type="button" class="care-subtab" data-care-bucket="in_progress"><span data-i18n="care.bucketInProgress">Em andamento</span> <span class="filter-count-badge" id="tutor-bucket-in_progress">0</span></button>
-            <button type="button" class="care-subtab" data-care-bucket="history"><span data-i18n="care.bucketHistory">Histórico</span> <span class="filter-count-badge" id="tutor-bucket-history">0</span></button>
+        <div id="tutor-care-list-view">
+            <div class="care-subtabs" role="tablist" aria-label="Categorias de atendimentos">
+                <button type="button" class="care-subtab is-active" data-care-bucket="pending"><span data-i18n="care.bucketPending">Solicitações</span> <span class="filter-count-badge" id="tutor-bucket-pending">0</span></button>
+                <button type="button" class="care-subtab" data-care-bucket="upcoming"><span data-i18n="care.bucketUpcoming">Próximos</span> <span class="filter-count-badge" id="tutor-bucket-upcoming">0</span></button>
+                <button type="button" class="care-subtab" data-care-bucket="in_progress"><span data-i18n="care.bucketInProgress">Em andamento</span> <span class="filter-count-badge" id="tutor-bucket-in_progress">0</span></button>
+                <button type="button" class="care-subtab" data-care-bucket="history"><span data-i18n="care.bucketHistory">Histórico</span> <span class="filter-count-badge" id="tutor-bucket-history">0</span></button>
+            </div>
+            <div class="requests-list" id="tutor-care-list"></div>
         </div>
-        <div class="requests-list" id="tutor-care-list"></div>
+        <div id="tutor-care-calendar-view" hidden>
+            <div id="tutor-calendar-container"></div>
+        </div>
         <div class="care-reputation-card" id="tutor-reviews-summary"></div>
     </section>
 

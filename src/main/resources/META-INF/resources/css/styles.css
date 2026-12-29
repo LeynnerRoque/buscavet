@@ -4885,3 +4885,631 @@ html {
     font-weight: 700;
     color: var(--green-on-surface);
 }
+
+/* =========================================================
+   Calendário e Agendamento de Consultas (Tutor & Veterinário)
+   ========================================================= */
+
+.profile-action-btn.is-schedule {
+    background: var(--surface);
+    color: var(--green-on-surface);
+    border: 1.5px solid var(--green-primary, #1d7b62);
+}
+
+.profile-action-btn.is-schedule:hover {
+    background: var(--green-tint);
+}
+
+.request-status.status-confirmed {
+    background: rgba(29, 123, 98, 0.16);
+    color: var(--green-on-surface);
+    border: 1px solid rgba(29, 123, 98, 0.38);
+}
+
+.request-status.status-declined {
+    background: rgba(185, 28, 28, 0.12);
+    color: #b91c1c;
+    border: 1px solid rgba(185, 28, 28, 0.28);
+}
+
+.request-status.status-blocked {
+    background: rgba(100, 116, 139, 0.16);
+    color: var(--text-secondary);
+}
+
+[data-theme="dark"] .request-status.status-declined {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+}
+
+.care-schedule-window-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    font-size: calc(12.5px * var(--font-scale));
+    line-height: 1.45;
+    font-weight: 600;
+}
+
+.care-schedule-window-banner.is-window {
+    background: rgba(217, 119, 6, 0.12);
+    border: 1px solid rgba(217, 119, 6, 0.34);
+    color: #92400e;
+}
+
+.care-schedule-window-banner.is-confirmed {
+    background: rgba(29, 123, 98, 0.12);
+    border: 1px solid rgba(29, 123, 98, 0.34);
+    color: var(--green-on-surface);
+}
+
+[data-theme="dark"] .care-schedule-window-banner.is-window {
+    background: rgba(217, 119, 6, 0.2);
+    color: #fcd34d;
+}
+
+.bv-cal-decline-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 0;
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 600;
+    color: #b45309;
+}
+
+[data-theme="dark"] .bv-cal-decline-hint {
+    color: #fcd34d;
+}
+
+/* Tutor Wizard Booking Calendar */
+.wizard-calendar-box {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    margin-top: 10px;
+}
+
+.wizard-next-slot-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--green-tint);
+    border: 1px solid var(--border-subtle);
+}
+
+.wizard-calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.wizard-calendar-month-title {
+    font: 700 calc(14.5px * var(--font-scale)) / 1.2 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.wizard-calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: calc(11.5px * var(--font-scale));
+    color: var(--text-secondary);
+}
+
+.wizard-cal-weekdays,
+.wizard-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.wizard-cal-weekdays span {
+    text-align: center;
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 700;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    padding-bottom: 2px;
+}
+
+.wizard-cal-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 40px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: 600 calc(13px * var(--font-scale)) "DM Sans", sans-serif;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.wizard-cal-day:hover:not(:disabled) {
+    border-color: var(--green-primary, #1d7b62);
+}
+
+.wizard-cal-day.is-outside {
+    opacity: 0.45;
+}
+
+.wizard-cal-day.is-today {
+    border-color: var(--green-primary, #1d7b62);
+    font-weight: 800;
+}
+
+.wizard-cal-day.is-selected {
+    background: var(--green-primary, #1d7b62);
+    border-color: var(--green-dark, #155c49);
+    color: #ffffff;
+}
+
+.wizard-cal-day.is-selected .wizard-cal-dot {
+    background: #ffffff;
+}
+
+.wizard-cal-day:disabled,
+.wizard-cal-day.is-closed,
+.wizard-cal-day.is-past {
+    opacity: 0.36;
+    cursor: not-allowed;
+    background: var(--surface-subtle);
+}
+
+.wizard-cal-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    display: inline-block;
+}
+
+.wizard-cal-dot.is-available {
+    background: #1d7b62;
+}
+
+.wizard-cal-dot.is-partial {
+    background: #d97706;
+}
+
+.wizard-cal-dot.is-full {
+    background: #dc2626;
+}
+
+.wizard-cal-dot.is-closed,
+.wizard-cal-dot.is-past,
+.wizard-cal-dot.is-unknown {
+    background: #94a3b8;
+}
+
+.wizard-slots-section {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.wizard-slot-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 6px;
+}
+
+.wizard-slot-state {
+    font-size: calc(10.5px * var(--font-scale));
+    font-weight: 600;
+    opacity: 0.85;
+}
+
+.wizard-slot-btn.is-slot-occupied,
+.wizard-slot-btn.is-slot-blocked,
+.wizard-slot-btn.is-slot-past {
+    opacity: 0.5;
+    text-decoration: line-through;
+    cursor: not-allowed;
+}
+
+/* Shared Agenda Calendar (Vet Home + Tutor Calendar Mode) */
+.tutor-care-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.bv-calendar-shell {
+    display: grid;
+    gap: 14px;
+}
+
+.bv-calendar-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.bv-calendar-nav-group,
+.bv-calendar-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.bv-cal-nav-btn {
+    width: 34px;
+    height: 34px;
+}
+
+.bv-calendar-period-title {
+    margin: 0 0 0 6px;
+    font: 800 calc(16px * var(--font-scale)) / 1.2 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.bv-cal-view-switch {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    gap: 2px;
+}
+
+.bv-cal-mode-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 6px 12px;
+    border-radius: 7px;
+    font: 600 calc(12.5px * var(--font-scale)) "DM Sans", sans-serif;
+    cursor: pointer;
+}
+
+.bv-cal-mode-btn.is-active {
+    background: var(--green-primary, #1d7b62);
+    color: #ffffff;
+}
+
+.bv-calendar-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: calc(12px * var(--font-scale));
+    color: var(--text-secondary);
+}
+
+.bv-cal-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bv-cal-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.bv-cal-dot.cal-status-available,
+.bv-cal-dot.cal-status-confirmed { background: #1d7b62; }
+.bv-cal-dot.cal-status-pending { background: #d97706; }
+.bv-cal-dot.cal-status-scheduled { background: #2563eb; }
+.bv-cal-dot.cal-status-in-progress { background: #0d9488; }
+.bv-cal-dot.cal-status-completed { background: #15803d; }
+.bv-cal-dot.cal-status-declined,
+.bv-cal-dot.cal-status-rejected { background: #dc2626; }
+.bv-cal-dot.cal-status-cancelled,
+.bv-cal-dot.cal-status-expired { background: #64748b; }
+.bv-cal-dot.cal-status-blocked { background: #475569; }
+
+.bv-cal-block-form {
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: grid;
+    gap: 10px;
+}
+
+.bv-cal-block-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px;
+}
+
+.bv-cal-month-wrap {
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.bv-cal-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+}
+
+.bv-cal-weekday {
+    padding: 8px 6px;
+    text-align: center;
+    font: 700 calc(11.5px * var(--font-scale)) "Manrope", sans-serif;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.bv-cal-month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.bv-cal-day-cell {
+    min-height: 106px;
+    padding: 6px;
+    border-right: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+    background: var(--surface);
+    transition: background-color 0.15s ease;
+}
+
+.bv-cal-day-cell:nth-child(7n) {
+    border-right: 0;
+}
+
+.bv-cal-day-cell:hover {
+    background: var(--surface-subtle);
+}
+
+.bv-cal-day-cell.is-outside {
+    background: var(--background);
+    opacity: 0.62;
+}
+
+.bv-cal-day-cell.is-selected {
+    outline: 2px solid var(--green-primary, #1d7b62);
+    outline-offset: -2px;
+}
+
+.bv-cal-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.bv-cal-day-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font: 700 calc(12.5px * var(--font-scale)) "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.bv-cal-day-cell.is-today .bv-cal-day-num,
+.bv-cal-week-col.is-today .bv-cal-day-num {
+    background: var(--green-primary, #1d7b62);
+    color: #ffffff;
+}
+
+.bv-cal-day-count {
+    font-size: calc(10.5px * var(--font-scale));
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+}
+
+.bv-cal-cell-events {
+    display: grid;
+    gap: 3px;
+}
+
+.bv-cal-event-chip {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-left: 3px solid currentColor;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font: 600 calc(11.5px * var(--font-scale)) / 1.25 "DM Sans", sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+.bv-cal-event-chip.cal-status-pending { background: rgba(217, 119, 6, 0.14); border-left-color: #d97706; }
+.bv-cal-event-chip.cal-status-scheduled { background: rgba(37, 99, 235, 0.13); border-left-color: #2563eb; }
+.bv-cal-event-chip.cal-status-confirmed { background: rgba(29, 123, 98, 0.16); border-left-color: #1d7b62; }
+.bv-cal-event-chip.cal-status-in-progress { background: rgba(13, 148, 136, 0.18); border-left-color: #0d9488; }
+.bv-cal-event-chip.cal-status-completed { background: rgba(21, 128, 61, 0.14); border-left-color: #15803d; }
+.bv-cal-event-chip.cal-status-declined,
+.bv-cal-event-chip.cal-status-rejected { background: rgba(220, 38, 38, 0.12); border-left-color: #dc2626; }
+.bv-cal-event-chip.cal-status-cancelled,
+.bv-cal-event-chip.cal-status-expired { background: rgba(100, 116, 139, 0.14); border-left-color: #64748b; }
+.bv-cal-event-chip.cal-status-blocked { background: rgba(71, 85, 105, 0.18); border-left-color: #475569; }
+
+.bv-cal-more-pill {
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 700;
+    color: var(--green-on-surface);
+    padding-left: 4px;
+}
+
+.bv-cal-week-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.bv-cal-week-col {
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    min-height: 220px;
+    overflow: hidden;
+}
+
+.bv-cal-week-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    cursor: pointer;
+}
+
+.bv-cal-week-items {
+    display: grid;
+    gap: 6px;
+    padding: 8px 6px;
+    align-content: start;
+    min-width: 0;
+}
+
+.bv-cal-week-items .bv-cal-agenda-card {
+    min-width: 0;
+    padding: 8px 9px;
+    gap: 5px;
+    overflow: hidden;
+}
+
+.bv-cal-week-items .request-card-top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.bv-cal-week-items .request-card-top strong,
+.bv-cal-week-items .map-caption {
+    overflow-wrap: anywhere;
+    font-size: calc(12px * var(--font-scale));
+}
+
+.bv-cal-week-items .request-status {
+    max-width: 100%;
+    font-size: calc(10.5px * var(--font-scale));
+    padding: 2px 7px;
+}
+
+.bv-cal-week-items .text-button {
+    width: 100%;
+    justify-content: center;
+    font-size: calc(11.5px * var(--font-scale));
+    padding: 5px 6px;
+}
+
+.bv-cal-col-empty {
+    margin: 8px 0;
+    text-align: center;
+    font-size: calc(11.5px * var(--font-scale));
+    color: var(--text-secondary);
+    opacity: 0.7;
+}
+
+.bv-cal-selected-day-panel {
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    display: grid;
+    gap: 10px;
+}
+
+.bv-cal-selected-day-panel h4 {
+    margin: 0;
+    font: 700 calc(15px * var(--font-scale)) "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.bv-cal-day-list {
+    display: grid;
+    gap: 10px;
+}
+
+.bv-cal-agenda-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--green-primary, #1d7b62);
+    background: var(--surface);
+    display: grid;
+    gap: 6px;
+}
+
+.bv-cal-agenda-card.cal-status-pending { border-left-color: #d97706; }
+.bv-cal-agenda-card.cal-status-scheduled { border-left-color: #2563eb; }
+.bv-cal-agenda-card.cal-status-confirmed { border-left-color: #1d7b62; }
+.bv-cal-agenda-card.cal-status-in-progress { border-left-color: #0d9488; }
+.bv-cal-agenda-card.cal-status-completed { border-left-color: #15803d; }
+.bv-cal-agenda-card.cal-status-declined,
+.bv-cal-agenda-card.cal-status-rejected { border-left-color: #dc2626; }
+.bv-cal-agenda-card.cal-status-cancelled,
+.bv-cal-agenda-card.cal-status-expired { border-left-color: #64748b; }
+.bv-cal-agenda-card.cal-status-blocked { border-left-color: #475569; background: var(--surface-subtle); }
+
+@media (max-width: 960px) {
+    .bv-cal-week-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
+    .bv-cal-day-cell {
+        min-height: 62px;
+        padding: 4px;
+    }
+
+    .bv-cal-cell-events {
+        display: none;
+    }
+
+    .bv-cal-week-grid {
+        grid-template-columns: 1fr;
+    }
+}

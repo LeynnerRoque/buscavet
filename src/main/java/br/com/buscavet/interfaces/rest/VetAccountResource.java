@@ -5,8 +5,11 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestDetailRespon
 import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestSummary;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CompleteCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CreateCareRequest;
+import br.com.buscavet.application.dto.CareLifecycleDtos.CreateScheduleBlockRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReputationResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.VetCalendarResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.VetScheduleBlockResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.CreateServiceRequestPayload;
 import br.com.buscavet.application.dto.VetProfileDtos.ServiceRequestResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileResponse;
@@ -216,6 +219,7 @@ public class VetAccountResource {
                     accountId,
                     requestId,
                     new AcceptCareRequest(body.get("scheduledAt"), null, note));
+            case DECLINED -> lifecycleService.declineRequest(accountId, requestId, note);
             case REJECTED -> lifecycleService.rejectRequest(accountId, requestId, note);
             case IN_PROGRESS -> lifecycleService.startCare(accountId, requestId, note);
             case COMPLETED -> lifecycleService.completeCare(
@@ -224,7 +228,7 @@ public class VetAccountResource {
                     new CompleteCareRequest(null, note));
             case CANCELLED -> lifecycleService.cancelRequest(accountId, requestId, note);
             case NO_SHOW -> lifecycleService.markNoShow(accountId, requestId, note);
-            case PENDING, EXPIRED -> throw new ClientErrorException(
+            case PENDING, CONFIRMED, EXPIRED -> throw new ClientErrorException(
                     "Transição direta para o status " + target.name() + " não é permitida.",
                     Response.Status.CONFLICT);
         };
@@ -255,6 +259,51 @@ public class VetAccountResource {
             @PathParam("requestId") long requestId) {
         Long accountId = requireAccount(authorization, cookieToken);
         return lifecycleService.getRequestDetail(accountId, requestId);
+    }
+
+    @GET
+    @Path("/me/calendar")
+    public VetCalendarResponse getMyCalendar(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        return lifecycleService.getVetCalendar(accountId, from, to);
+    }
+
+    @GET
+    @Path("/me/schedule-blocks")
+    public List<VetScheduleBlockResponse> listMyScheduleBlocks(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        return lifecycleService.listScheduleBlocks(accountId, from, to);
+    }
+
+    @POST
+    @Path("/me/schedule-blocks")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response createMyScheduleBlock(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            CreateScheduleBlockRequest payload) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        VetScheduleBlockResponse created = lifecycleService.createScheduleBlock(accountId, payload);
+        return Response.status(Response.Status.CREATED).entity(created).build();
+    }
+
+    @DELETE
+    @Path("/me/schedule-blocks/{blockId}")
+    public Response deleteMyScheduleBlock(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("blockId") long blockId) {
+        Long accountId = requireAccount(authorization, cookieToken);
+        lifecycleService.deleteScheduleBlock(accountId, blockId);
+        return Response.noContent().build();
     }
 
     @GET

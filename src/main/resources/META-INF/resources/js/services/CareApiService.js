@@ -20,11 +20,68 @@ export class CareApiService {
         return response.json();
     }
 
-    // ---- Availability & Requests ----
-    async getAvailability(vetProfileId, dateStr) {
+    // ---- Availability, Calendar & Requests ----
+    async getAvailability(vetProfileId, dateStr, modality = "") {
         const params = new URLSearchParams({ vetProfileId: String(vetProfileId) });
         if (dateStr) params.set("date", dateStr);
+        if (modality) params.set("modality", modality);
         return this.request(`/api/service-requests/availability?${params.toString()}`);
+    }
+
+    async getCalendarAvailability(vetProfileId, fromDateStr, toDateStr, modality = "") {
+        const params = new URLSearchParams({ vetProfileId: String(vetProfileId) });
+        if (fromDateStr) params.set("from", fromDateStr);
+        if (toDateStr) params.set("to", toDateStr);
+        if (modality) params.set("modality", modality);
+        return this.request(`/api/service-requests/calendar/availability?${params.toString()}`);
+    }
+
+    async getVetCalendar(fromDateStr, toDateStr) {
+        const params = new URLSearchParams();
+        if (fromDateStr) params.set("from", fromDateStr);
+        if (toDateStr) params.set("to", toDateStr);
+        const query = params.toString();
+        return this.request(`/api/vet-portal/me/calendar${query ? `?${query}` : ""}`);
+    }
+
+    async getTutorCalendar(fromDateStr, toDateStr) {
+        const params = new URLSearchParams();
+        if (fromDateStr) params.set("from", fromDateStr);
+        if (toDateStr) params.set("to", toDateStr);
+        const query = params.toString();
+        return this.request(`/api/tutor/me/calendar${query ? `?${query}` : ""}`);
+    }
+
+    async listScheduleBlocks(fromDateStr = "", toDateStr = "") {
+        const params = new URLSearchParams();
+        if (fromDateStr) params.set("from", fromDateStr);
+        if (toDateStr) params.set("to", toDateStr);
+        const query = params.toString();
+        return this.request(`/api/vet-portal/me/schedule-blocks${query ? `?${query}` : ""}`);
+    }
+
+    async createScheduleBlock(payload) {
+        return this.request("/api/vet-portal/me/schedule-blocks", {
+            method: "POST",
+            body: JSON.stringify(payload)
+        });
+    }
+
+    async deleteScheduleBlock(blockId) {
+        return this.request(`/api/vet-portal/me/schedule-blocks/${encodeURIComponent(blockId)}`, {
+            method: "DELETE"
+        });
+    }
+
+    async declineRequest(id, reason) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/decline`, {
+            method: "PATCH",
+            body: JSON.stringify({ reason })
+        });
+    }
+
+    async listOccurrences(id) {
+        return this.request(`/api/service-requests/${encodeURIComponent(id)}/occurrences`);
     }
 
     async createRequest(payload) {

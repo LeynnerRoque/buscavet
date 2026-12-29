@@ -11,6 +11,8 @@ import { createIcon } from "./ui/Icons.js";
 import { compressAvatarFile } from "./ui/ImageResizer.js";
 import { createStarDisplay, createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
 import { validateSpecialtyInput, parsePositivePrice, formatBrl } from "./ui/CarePricingHelpers.js";
+import { VetCalendarView } from "./ui/VetCalendarView.js";
+import { formatDeclineCountdown } from "./ui/AppointmentCalendarHelpers.js";
 
 const DAYS = [
     { key: "MONDAY", label: "Segunda-feira" },
@@ -146,6 +148,15 @@ class VetHomeController {
             }
         });
 
+        this.calendarView = new VetCalendarView({
+            container: document.querySelector("#vet-calendar-container"),
+            api: this.careApi,
+            i18n: this.i18n,
+            viewerRole: "VETERINARIAN",
+            onSelectAppointment: (reqId, triggerEl) => this.careDetail.open(reqId, triggerEl),
+            onBlocksChanged: () => this.loadRequests()
+        });
+
         this.careDetail = new AppointmentDetailDrawerView({
             drawer: document.querySelector("#care-detail-drawer"),
             backdrop: document.querySelector("#care-detail-backdrop"),
@@ -161,6 +172,7 @@ class VetHomeController {
             onOpenChat: (req) => this.floatingChat.openForRequest(req.id, req),
             onUpdated: () => {
                 this.loadRequests();
+                this.calendarView?.refresh();
                 this.loadConversations();
                 this.loadReviews();
                 this.notificationBell?.refresh();
@@ -200,6 +212,7 @@ class VetHomeController {
                 const tabMap = {
                     "go-profile": "profile",
                     "go-requests": "requests",
+                    "go-calendar": "calendar",
                     "go-conversations": "conversations",
                     "go-reviews": "reviews",
                     "go-manager": "manager"
@@ -229,6 +242,7 @@ class VetHomeController {
                 this.i18n.setLanguage(prefs.language).then(() => {
                     this.renderSpecialties();
                     this.renderRequestsAndMetrics();
+                    this.calendarView?.render();
                     this.loadConversations();
                     this.loadReviews();
                     this.floatingChat?.rerender();
@@ -281,6 +295,8 @@ class VetHomeController {
             window.setTimeout(() => this.map.invalidateSize(), 50);
         } else if (target === "requests") {
             this.loadRequests();
+        } else if (target === "calendar") {
+            this.calendarView?.refresh();
         } else if (target === "conversations") {
             this.loadConversations();
         } else if (target === "reviews") {
@@ -1194,6 +1210,13 @@ class VetHomeController {
             pendingChip.classList.add("is-warning");
             chips.append(pendingChip);
         }
+        if (req.canDecline && req.declineRemainingSeconds > 0) {
+            const winChip = makeChip("clock", this.t("calendar.declineWindowRemaining", {
+                remaining: formatDeclineCountdown(req.declineRemainingSeconds, this.i18n)
+            }));
+            winChip.classList.add("is-warning");
+            chips.append(winChip);
+        }
 
         details.append(chips);
         if (req.reason) {
@@ -1256,11 +1279,17 @@ class VetHomeController {
             rejectBtn.className = "danger-button vet-icon-btn";
             rejectBtn.append(createIcon("x", { size: 15 }), document.createTextNode(this.t("care.actionReject")));
             rejectBtn.addEventListener("click", async () => {
-                const reason = window.prompt(this.t("care.rejectReasonPrompt")) || "";
+                const promptKey = req.urgency === "SCHEDULED" ? "calendar.rejectScheduledReasonPrompt" : "care.rejectReasonPrompt";
+                const reason = window.prompt(this.t(promptKey));
+                if (reason === null) return;
+                if (req.urgency === "SCHEDULED" && reason.trim().length < 3) {
+                    if (this.requestsFeedbackEl) this.requestsFeedbackEl.textContent = this.t("calendar.reasonRequiredError");
+                    return;
+                }
                 rejectBtn.disabled = true;
                 try {
-                    await this.careApi.rejectRequest(req.id, reason);
-                    await this.loadRequests();
+                    await this.careApi.rejectRequest(req.id, reason.trim());
+                    await Promise.all([this.loadRequests(), this.calendarView?.refresh()]);
                 } catch (err) {
                     if (this.requestsFeedbackEl) this.requestsFeedbackEl.textContent = err.message;
                 } finally {

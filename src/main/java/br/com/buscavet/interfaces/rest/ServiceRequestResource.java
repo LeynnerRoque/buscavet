@@ -2,6 +2,7 @@ package br.com.buscavet.interfaces.rest;
 
 import br.com.buscavet.application.dto.CareLifecycleDtos.AcceptCareRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.AvailabilityResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.CalendarPeriodAvailabilityResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestDetailResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ChatMessageResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ChatMessagesPageResponse;
@@ -13,6 +14,7 @@ import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentResponse
 import br.com.buscavet.application.dto.CareLifecycleDtos.PriceAdjustmentsResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReasonPayload;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReviewResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.ScheduleOccurrenceResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.SendChatMessageRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.StartTravelRequest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.TravelSessionResponse;
@@ -43,6 +45,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
+import java.util.List;
 import java.util.Map;
 
 @Path("/api/service-requests")
@@ -78,11 +81,26 @@ public class ServiceRequestResource {
     @Operation(summary = "Consultar horários disponíveis na agenda do veterinário para uma data")
     public AvailabilityResponse availability(
             @QueryParam("vetProfileId") Long vetProfileId,
-            @QueryParam("date") String date) {
+            @QueryParam("date") String date,
+            @QueryParam("modality") String modality) {
         if (vetProfileId == null) {
             throw new BadRequestException("vetProfileId é obrigatório.");
         }
-        return lifecycleService.getAvailability(vetProfileId, date);
+        return lifecycleService.getAvailability(vetProfileId, date, modality);
+    }
+
+    @GET
+    @Path("/calendar/availability")
+    @Operation(summary = "Consultar disponibilidade por período (calendário mensal/semanal) de um veterinário")
+    public CalendarPeriodAvailabilityResponse calendarAvailability(
+            @QueryParam("vetProfileId") Long vetProfileId,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to,
+            @QueryParam("modality") String modality) {
+        if (vetProfileId == null) {
+            throw new BadRequestException("vetProfileId é obrigatório.");
+        }
+        return lifecycleService.getCalendarAvailability(vetProfileId, from, to, modality);
     }
 
     @POST
@@ -119,6 +137,30 @@ public class ServiceRequestResource {
             AcceptCareRequest payload) {
         Long accountId = requireAccount(authorization, cookieToken, AccountRole.VETERINARIAN);
         return lifecycleService.acceptRequest(accountId, id, payload);
+    }
+
+    @PATCH
+    @Path("/{id}/decline")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Operation(summary = "Desistir de agendamento aceito dentro da janela de desistência (Veterinário)")
+    public CareRequestDetailResponse decline(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id,
+            ReasonPayload payload) {
+        Long accountId = requireAccount(authorization, cookieToken, AccountRole.VETERINARIAN);
+        return lifecycleService.declineRequest(accountId, id, payload != null ? payload.reason() : null);
+    }
+
+    @GET
+    @Path("/{id}/occurrences")
+    @Operation(summary = "Consultar ocorrências registradas (recusas, desistências, cancelamentos) do atendimento")
+    public List<ScheduleOccurrenceResponse> listOccurrences(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @PathParam("id") long id) {
+        Long accountId = requireAccount(authorization, cookieToken, null);
+        return lifecycleService.listOccurrencesForRequest(accountId, id);
     }
 
     @PATCH

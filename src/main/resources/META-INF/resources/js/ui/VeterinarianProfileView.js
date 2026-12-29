@@ -278,12 +278,21 @@ export class VeterinarianProfileView {
         const routeUrl = `https://www.google.com/maps/dir/?api=1&destination=${veterinarian.latitude},${veterinarian.longitude}`;
         const actions = this.element("div", "profile-actions");
         if (veterinarian.isPortalProfile && this.serviceRequestConfig?.onStartWizard) {
-            const startWizardBtn = this.element("button", "profile-action-btn is-primary", this.t("tutor.requestCareButton"));
-            startWizardBtn.type = "button";
-            startWizardBtn.addEventListener("click", (e) => {
-                this.serviceRequestConfig.onStartWizard(veterinarian, e.currentTarget);
+            const immediateBtn = this.element("button", "profile-action-btn is-primary");
+            immediateBtn.type = "button";
+            immediateBtn.append(createIcon("clock", { size: 15 }), document.createTextNode(this.t("tutor.urgentCareButton")));
+            immediateBtn.addEventListener("click", (e) => {
+                this.serviceRequestConfig.onStartWizard(veterinarian, e.currentTarget, { initialUrgency: "IMMEDIATE" });
             });
-            actions.append(startWizardBtn);
+
+            const scheduleBtn = this.element("button", "profile-action-btn is-schedule");
+            scheduleBtn.type = "button";
+            scheduleBtn.append(createIcon("calendar", { size: 15 }), document.createTextNode(this.t("tutor.scheduleCareButton")));
+            scheduleBtn.addEventListener("click", (e) => {
+                this.serviceRequestConfig.onStartWizard(veterinarian, e.currentTarget, { initialUrgency: "SCHEDULED" });
+            });
+
+            actions.append(immediateBtn, scheduleBtn);
         } else if (veterinarian.telefone) {
             actions.append(this.actionLink(this.t("profile.actionCall"), `tel:${veterinarian.telefone.replace(/[^\d+]/g, "")}`, "profile-action-btn is-primary", false, "phone"));
         }
