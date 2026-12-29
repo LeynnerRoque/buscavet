@@ -805,5 +805,7 @@
   "calendar.declinedSuccess": "Withdrawal recorded. The slot was released and the pet owner notified.",
   "calendar.rejectScheduledReasonPrompt": "Enter a mandatory justification for rejecting this scheduled appointment:",
   "calendar.reasonRequiredError": "Please provide a justification of at least 3 characters.",
-  "calendar.cancelConfirmedPrompt": "This appointment is definitively confirmed. Enter the cancellation reason:"
+  "calendar.cancelConfirmedPrompt": "This appointment is definitively confirmed. Enter the cancellation reason:",
+  "tutor.vetsFoundSingular": "{count} veterinarian found in the area",
+  "tutor.vetsFoundPlural": "{count} veterinarians found in the area"
 }

@@ -594,8 +594,10 @@ class VetHomeController {
         }
         const greetingEl = document.querySelector("#vet-welcome-greeting");
         if (greetingEl && displayName) {
-            const firstName = displayName.split(/\s+/)[0];
-            greetingEl.textContent = this.t("vetHome.greetingNamed", { name: firstName });
+            const parts = displayName.split(/\s+/).filter(Boolean);
+            const isTitle = /^(dr\.?|dra\.?|prof\.?|profa\.?|mv\.?)$/i.test(parts[0] || "");
+            const greetingName = isTitle && parts.length > 1 ? `${parts[0]} ${parts[1]}` : parts[0];
+            greetingEl.textContent = this.t("vetHome.greetingNamed", { name: greetingName });
         }
     }
 

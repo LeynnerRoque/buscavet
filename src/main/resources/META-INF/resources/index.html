@@ -12,9 +12,11 @@
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
-    <link rel="stylesheet" href="/css/styles.css?v=20261222-chat1">
+    <link rel="stylesheet" href="/css/styles.css?v=20261229-minimal1">
+    <link rel="stylesheet" href="/css/design-system.css?v=20261229-minimal1">
+    <link rel="stylesheet" href="/css/minimal-redesign.css?v=20261229-minimal1">
     <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
-    <script type="module" src="/js/main.js?v=20261222-chat1"></script>
+    <script type="module" src="/js/main.js?v=20261229-minimal1"></script>
 </head>
 <body>
 <a class="skip-link" href="#map-section" data-i18n="app.skipToMap">Pular para o mapa</a>
@@ -156,18 +158,17 @@
                     </div>
                 </div>
                 <p class="map-message" id="map-message" role="status" aria-live="polite"></p>
+                <aside class="profile-panel" id="profile-panel" role="region" aria-label="Ficha do estabelecimento" data-i18n-aria-label="profile.panelAriaLabel" aria-hidden="true">
+                    <button class="close-button" id="close-profile" type="button" aria-label="Fechar ficha" data-i18n-aria-label="profile.closeAriaLabel">
+                        <svg class="bv-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"/>
+                            <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                    </button>
+                    <div class="profile-content" id="profile-content"></div>
+                </aside>
             </div>
         </div>
-
-        <aside class="profile-panel" id="profile-panel" role="region" aria-label="Ficha do estabelecimento" data-i18n-aria-label="profile.panelAriaLabel" aria-hidden="true">
-            <button class="close-button" id="close-profile" type="button" aria-label="Fechar ficha" data-i18n-aria-label="profile.closeAriaLabel">
-                <svg class="bv-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="18" y1="6" x2="6" y2="18"/>
-                    <line x1="6" y1="6" x2="18" y2="18"/>
-                </svg>
-            </button>
-            <div class="profile-content" id="profile-content"></div>
-        </aside>
     </section>
 
     <!-- 4. Área para tutores -->

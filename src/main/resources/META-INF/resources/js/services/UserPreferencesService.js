@@ -126,7 +126,7 @@ export class UserPreferencesService {
 
         const themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) {
-            themeMeta.setAttribute("content", resolvedTheme === "dark" ? "#0e1613" : "#f7f8f4");
+            themeMeta.setAttribute("content", resolvedTheme === "dark" ? "#0b110f" : "#f8f9f7");
         }
     }
 

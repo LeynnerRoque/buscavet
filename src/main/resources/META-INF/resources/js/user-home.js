@@ -171,6 +171,12 @@ function renderResultsCaption(state) {
         return;
     }
     const formatted = i18n.formatNumber(total);
+    if (activeProfileType === "VETS") {
+        resultsCaption.textContent = total === 1
+            ? i18n.t("tutor.vetsFoundSingular", { count: formatted })
+            : i18n.t("tutor.vetsFoundPlural", { count: formatted });
+        return;
+    }
     resultsCaption.textContent = total === 1
         ? i18n.t("hero.foundSingular", { count: formatted })
         : i18n.t("hero.foundPlural", { count: formatted });

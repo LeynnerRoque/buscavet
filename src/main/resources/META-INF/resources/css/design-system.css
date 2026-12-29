@@ -1,0 +1,189 @@
+/* ==========================================================================
+   BuscaVet Design System — Clean Minimal / Modern SaaS
+   Tokens unificados (Light + Dark), escalas de tipografia, espaçamento,
+   raios, sombras discretas e cores semânticas compartilhadas.
+   ========================================================================== */
+
+:root {
+    /* --- Marca e Ação Primária (Verde Institucional BuscaVet) --- */
+    --green: #1d7b62;
+    --green-dark: #155c49;
+    --green-primary: #1d7b62;
+    --green-accent: #1d7b62;
+    --green-on-surface: #155c49;
+    --green-pill-text: #155c49;
+    --green-tint: rgba(29, 123, 98, 0.08);
+    --green-tint-strong: rgba(29, 123, 98, 0.14);
+
+    /* --- Neutros & Superfícies (Tema Claro Minimalista) --- */
+    --background: #f8f9f7;
+    --surface: #ffffff;
+    --surface-subtle: #f3f5f3;
+    --surface-soft: #eef4f1;
+    --surface-soft-alt: #e7f0ec;
+    --surface-hover: #e2ede8;
+    --surface-input-readonly: #f6f8f7;
+
+    /* --- Bordas Hairline --- */
+    --border: #d8e1dc;
+    --border-subtle: #e7ece9;
+    --border-input: #d5dfda;
+    --border-chip: #e2e8e5;
+    --border-chip-active: #9ec9b7;
+    --border-hover: #b6cbc1;
+    --divider: #edf1ef;
+
+    /* --- Tipografia & Contrastes (WCAG AA) --- */
+    --text-primary: #142622;
+    --text-secondary: #344741;
+    --text-label: #2c3f39;
+    --text-chip: #445751;
+    --muted: #5a6d66;
+    --text-muted: #5a6d66;
+    --placeholder: #73857e;
+
+    /* --- Estados Semânticos --- */
+    --danger: #b42318;
+    --focus-ring: #1d7b62;
+    --backdrop: rgba(15, 29, 25, 0.42);
+
+    --status-pending-bg: rgba(217, 119, 6, 0.10);
+    --status-pending-fg: #9a4a06;
+    --status-pending-border: rgba(217, 119, 6, 0.28);
+
+    --status-scheduled-bg: rgba(37, 99, 235, 0.09);
+    --status-scheduled-fg: #1d4ed8;
+    --status-scheduled-border: rgba(37, 99, 235, 0.24);
+
+    --status-confirmed-bg: rgba(29, 123, 98, 0.11);
+    --status-confirmed-fg: #155c49;
+    --status-confirmed-border: rgba(29, 123, 98, 0.28);
+
+    --status-progress-bg: rgba(13, 148, 136, 0.11);
+    --status-progress-fg: #0f766e;
+    --status-progress-border: rgba(13, 148, 136, 0.28);
+
+    --status-completed-bg: rgba(21, 128, 61, 0.10);
+    --status-completed-fg: #166534;
+    --status-completed-border: rgba(21, 128, 61, 0.25);
+
+    --status-danger-bg: rgba(185, 28, 28, 0.09);
+    --status-danger-fg: #b42318;
+    --status-danger-border: rgba(185, 28, 28, 0.24);
+
+    --status-neutral-bg: rgba(100, 116, 139, 0.10);
+    --status-neutral-fg: #475569;
+    --status-neutral-border: rgba(100, 116, 139, 0.24);
+
+    --star-color: #eab308;
+
+    /* --- Elevação Discreta (Modern SaaS) --- */
+    --shadow-xs: 0 1px 2px rgba(15, 29, 25, 0.04);
+    --shadow-soft: 0 1px 2px rgba(15, 29, 25, 0.04), 0 4px 12px rgba(15, 29, 25, 0.03);
+    --shadow-panel: 0 10px 30px rgba(15, 29, 25, 0.10), 0 1px 3px rgba(15, 29, 25, 0.05);
+    --shadow-drawer: -10px 0 32px rgba(15, 29, 25, 0.10);
+
+    /* --- Escala de Espaçamento --- */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+    --space-16: 64px;
+
+    /* --- Escala de Arredondamento --- */
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-full: 999px;
+
+    /* --- Layout Unificado --- */
+    --container-max: 1240px;
+    --topbar-height: 72px;
+    --control-height: 40px;
+    --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+    --transition-base: 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ==========================================================================
+   Tema Escuro — Superfícies Profundas Refinadas (não é inversão simples)
+   ========================================================================== */
+:root[data-theme="dark"] {
+    --green: #1f8a6e;
+    --green-dark: #186f58;
+    --green-primary: #1f8a6e;
+    --green-accent: #4cc8a3;
+    --green-on-surface: #6ee0bf;
+    --green-pill-text: #8ce8cc;
+    --green-tint: rgba(76, 200, 163, 0.12);
+    --green-tint-strong: rgba(76, 200, 163, 0.20);
+
+    --background: #0b110f;
+    --surface: #121b18;
+    --surface-subtle: #17231f;
+    --surface-soft: #1b2a24;
+    --surface-soft-alt: #20322b;
+    --surface-hover: #243831;
+    --surface-input-readonly: #141f1b;
+
+    --border: #283a33;
+    --border-subtle: #1e2d27;
+    --border-input: #2c4038;
+    --border-chip: #253630;
+    --border-chip-active: #39a082;
+    --border-hover: #3b584d;
+    --divider: #1d2b25;
+
+    --text-primary: #edf3f0;
+    --text-secondary: #c5d4cd;
+    --text-label: #b8c9c1;
+    --text-chip: #aec0b8;
+    --muted: #8ea39a;
+    --text-muted: #8ea39a;
+    --placeholder: #72887f;
+
+    --danger: #f87171;
+    --focus-ring: #6ee0bf;
+    --backdrop: rgba(3, 8, 6, 0.70);
+
+    --status-pending-bg: rgba(245, 158, 11, 0.16);
+    --status-pending-fg: #fcd34d;
+    --status-pending-border: rgba(245, 158, 11, 0.34);
+
+    --status-scheduled-bg: rgba(59, 130, 246, 0.18);
+    --status-scheduled-fg: #93c5fd;
+    --status-scheduled-border: rgba(59, 130, 246, 0.35);
+
+    --status-confirmed-bg: rgba(76, 200, 163, 0.16);
+    --status-confirmed-fg: #6ee0bf;
+    --status-confirmed-border: rgba(76, 200, 163, 0.34);
+
+    --status-progress-bg: rgba(20, 184, 166, 0.18);
+    --status-progress-fg: #5eead4;
+    --status-progress-border: rgba(20, 184, 166, 0.34);
+
+    --status-completed-bg: rgba(34, 197, 94, 0.16);
+    --status-completed-fg: #86efac;
+    --status-completed-border: rgba(34, 197, 94, 0.32);
+
+    --status-danger-bg: rgba(239, 68, 68, 0.18);
+    --status-danger-fg: #fca5a5;
+    --status-danger-border: rgba(239, 68, 68, 0.34);
+
+    --status-neutral-bg: rgba(148, 163, 184, 0.16);
+    --status-neutral-fg: #cbd5e1;
+    --status-neutral-border: rgba(148, 163, 184, 0.30);
+
+    --star-color: #fbbf24;
+
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-soft: 0 2px 10px rgba(0, 0, 0, 0.28);
+    --shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.48);
+    --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.46);
+}
