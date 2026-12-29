@@ -805,5 +805,7 @@
   "calendar.declinedSuccess": "Desistência registrada. O horário foi liberado e o tutor foi notificado.",
   "calendar.rejectScheduledReasonPrompt": "Informe a justificativa obrigatória para recusar este agendamento:",
   "calendar.reasonRequiredError": "Informe uma justificativa com pelo menos 3 caracteres.",
-  "calendar.cancelConfirmedPrompt": "Este agendamento já está confirmado definitivamente. Informe o motivo do cancelamento:"
+  "calendar.cancelConfirmedPrompt": "Este agendamento já está confirmado definitivamente. Informe o motivo do cancelamento:",
+  "tutor.vetsFoundSingular": "{count} veterinário encontrado na região",
+  "tutor.vetsFoundPlural": "{count} veterinários encontrados na região"
 }

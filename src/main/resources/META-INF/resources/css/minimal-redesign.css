@@ -1,0 +1,1251 @@
+/* ==========================================================================
+   BuscaVet — Redesign Visual Minimalista (Clean Minimal / Modern SaaS)
+   Regra fundamental: NÃO modifica estilos cartográficos do mapa (.map-frame,
+   #map, .vet-pin-*, .vet-cluster-pin, .user-location-*, .selection-pin-*,
+   .map-view-switch, .map-legend, .maplibregl-*).
+   ========================================================================== */
+
+/* --- 1. Base & Anti-Overflow --- */
+html,
+body {
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* --- 2. Cabeçalho Unificado (Clean Minimal) --- */
+.topbar {
+    min-height: var(--topbar-height);
+    padding: 10px max(5vw, calc((100% - var(--container-max)) / 2));
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-subtle);
+    box-shadow: none;
+    gap: var(--space-4);
+}
+
+.topbar-left {
+    gap: var(--space-3);
+}
+
+.topbar-actions {
+    gap: var(--space-2);
+}
+
+.topbar-note {
+    font-size: calc(13px * var(--font-scale));
+    color: var(--muted);
+    font-weight: 500;
+}
+
+.icon-button {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-primary);
+    box-shadow: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.icon-button:hover {
+    background: var(--surface-subtle);
+    border-color: var(--border);
+}
+
+/* --- 3. Botões Padronizados (Design System) --- */
+.submit-button {
+    min-height: var(--control-height);
+    padding: 0 18px;
+    border-radius: var(--radius-sm);
+    background: var(--green);
+    color: #ffffff;
+    border: 1px solid transparent;
+    font-weight: 600;
+    font-size: calc(13.5px * var(--font-scale));
+    letter-spacing: -0.01em;
+    box-shadow: var(--shadow-xs);
+    transition: background-color var(--transition-fast), transform var(--transition-fast), opacity var(--transition-fast);
+}
+
+.submit-button:hover:not(:disabled) {
+    background: var(--green-dark);
+    box-shadow: var(--shadow-xs);
+}
+
+.submit-button:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+}
+
+.menu-button {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    background: var(--green);
+    color: #ffffff;
+    border: 1px solid transparent;
+    font-weight: 600;
+    font-size: calc(13px * var(--font-scale));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.menu-button:hover {
+    background: var(--green-dark);
+}
+
+#logout-button.menu-button {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+}
+
+#logout-button.menu-button:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+    border-color: var(--border-hover);
+}
+
+.location-button {
+    min-height: var(--control-height);
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    gap: 7px;
+    box-shadow: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.location-button:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    border-color: var(--border-hover);
+    color: var(--green-on-surface);
+}
+
+.text-button {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.text-button:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    border-color: var(--border);
+    color: var(--green-on-surface);
+}
+
+.danger-button {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--status-danger-border);
+    background: transparent;
+    color: var(--status-danger-fg);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    box-shadow: none;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.danger-button:hover:not(:disabled) {
+    background: var(--status-danger-bg);
+}
+
+.topbar-login-link {
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    font-size: calc(13.5px * var(--font-scale));
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.topbar-login-link:hover {
+    background: var(--surface-subtle);
+    color: var(--green-on-surface);
+    text-decoration: none;
+}
+
+.close-button {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: transparent;
+    color: var(--text-secondary);
+    box-shadow: none;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.close-button:hover {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+/* --- 4. Campos de Formulário & Barra de Busca --- */
+.vet-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.vet-form select,
+.vet-form textarea,
+.auth-email-form input:not([type="checkbox"]):not([type="radio"]),
+.user-pet-select {
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: none;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.vet-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.vet-form select,
+.auth-email-form input:not([type="checkbox"]):not([type="radio"]),
+.user-pet-select {
+    min-height: var(--control-height);
+}
+
+.vet-form input:focus,
+.vet-form select:focus,
+.vet-form textarea:focus,
+.auth-email-form input:focus,
+.user-pet-select:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-tint);
+    outline: none;
+}
+
+.vet-form label,
+.auth-email-form label {
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    color: var(--text-label);
+}
+
+.search-form {
+    min-height: var(--control-height);
+    border: 1px solid var(--border-input);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+    padding: 3px 3px 3px 12px;
+    gap: 8px;
+}
+
+.search-form:focus-within {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-tint);
+}
+
+.search-form button {
+    min-height: 32px;
+    padding: 0 14px;
+    border-radius: var(--radius-xs);
+    background: var(--green);
+    color: #ffffff;
+    font-weight: 600;
+    font-size: calc(13px * var(--font-scale));
+}
+
+.search-form button:hover {
+    background: var(--green-dark);
+}
+
+/* Switch Clínicas / Veterinários estilo segmentado minimalista */
+.profile-type-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    gap: 2px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.profile-type-switch .profile-type-btn {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    box-shadow: none;
+}
+
+.profile-type-switch .profile-type-btn.is-active {
+    background: var(--surface);
+    color: var(--green-on-surface);
+    box-shadow: var(--shadow-xs);
+}
+
+/* --- 5. Home Pública — Editorial Clean Minimal --- */
+.public-container {
+    width: min(var(--container-max), 90vw);
+}
+
+.public-hero {
+    padding: clamp(48px, 6.5vw, 84px) 0 clamp(44px, 5.5vw, 72px);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.public-hero-inner {
+    gap: 16px;
+}
+
+.eyebrow {
+    margin: 0 0 6px;
+    color: var(--green-on-surface);
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.public-hero-title {
+    font: 800 clamp(30px, 4vw, calc(46px * var(--font-scale))) / 1.12 "Manrope", sans-serif;
+    letter-spacing: -0.03em;
+    color: var(--text-primary);
+}
+
+.public-hero-lead {
+    font-size: calc(16px * var(--font-scale));
+    line-height: 1.65;
+    color: var(--muted);
+    max-width: 560px;
+}
+
+.public-hero-actions {
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.public-cta-btn {
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: var(--radius-sm);
+}
+
+.public-cta-secondary {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+}
+
+.public-illustration {
+    filter: drop-shadow(0 8px 20px rgba(15, 29, 25, 0.06));
+}
+
+:root[data-theme="dark"] .public-illustration {
+    filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.34));
+}
+
+.public-section {
+    padding: clamp(56px, 7vw, 88px) 0;
+}
+
+.public-section-header {
+    gap: 10px;
+    margin-bottom: 28px;
+}
+
+.public-section-title {
+    font: 700 clamp(24px, 2.8vw, calc(32px * var(--font-scale))) / 1.18 "Manrope", sans-serif;
+    letter-spacing: -0.025em;
+}
+
+.public-section-desc {
+    font-size: calc(15.5px * var(--font-scale));
+    line-height: 1.65;
+    color: var(--muted);
+}
+
+/* Ancora o painel de ficha dentro da área do mapa na Home Pública (sem cobrir os botões acima) */
+.public-map-stage {
+    position: relative;
+}
+
+.public-map-stage > .profile-panel {
+    top: 16px;
+    right: 16px;
+    max-height: calc(100% - 52px);
+}
+
+.public-feature-list {
+    gap: 12px;
+}
+
+.public-feature-list li {
+    color: var(--text-secondary);
+    font-size: calc(15px * var(--font-scale));
+}
+
+.public-check-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-full);
+    background: var(--green-tint);
+    color: var(--green-on-surface);
+}
+
+.public-step-num {
+    width: 26px;
+    height: 26px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--green-on-surface);
+}
+
+.public-footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border-subtle);
+    padding: clamp(48px, 6vw, 72px) 0 32px;
+}
+
+.public-contact-banner {
+    padding: 24px 28px;
+    border-radius: var(--radius-lg);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    box-shadow: none;
+}
+
+/* --- 6. Painel de Perfil (Clínica / Veterinário) --- */
+.profile-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-panel);
+    padding: 22px 22px 20px;
+}
+
+.profile-divider {
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 14px 0;
+}
+
+.profile-name {
+    font: 700 calc(20px * var(--font-scale)) / 1.25 "Manrope", sans-serif;
+    letter-spacing: -0.02em;
+}
+
+.profile-action-btn {
+    border-radius: var(--radius-sm);
+    min-height: 38px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.profile-action-btn.is-primary {
+    background: var(--green);
+    color: #ffffff;
+    border-color: transparent;
+}
+
+.profile-action-btn.is-primary:hover {
+    background: var(--green-dark);
+}
+
+.profile-action-btn.is-schedule {
+    background: var(--surface);
+    color: var(--green-on-surface);
+    border: 1px solid var(--green);
+}
+
+.profile-action-btn.is-schedule:hover {
+    background: var(--green-tint);
+}
+
+/* --- 7. Shells Unificados (User Home & Vet Home) --- */
+.vet-home-shell,
+.user-home-shell,
+.vet-dashboard-shell {
+    width: min(var(--container-max), 90vw);
+    margin: 0 auto;
+    padding: 28px 0 72px;
+}
+
+/* Cabeçalhos de painel limpos e alinhados */
+.vet-home-header,
+.vet-page-header {
+    display: grid;
+    gap: 20px;
+    margin-bottom: 24px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.vet-identity-row,
+.tutor-welcome-block {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.vet-page-title,
+.vet-home-header h1 {
+    margin: 0;
+    font: 700 clamp(22px, 2.4vw, calc(28px * var(--font-scale))) / 1.2 "Manrope", sans-serif;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+}
+
+/* KPIs & Métricas Minimalistas (consistentes entre Tutor e Veterinário) */
+.vet-kpi-grid,
+.user-metrics-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.vet-kpi-card,
+.metric-card {
+    padding: 16px 18px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-xs);
+    text-align: left;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.vet-kpi-card:hover,
+.metric-card-action:hover {
+    border-color: var(--border-hover);
+    background: var(--surface);
+    transform: none;
+}
+
+.vet-kpi-card.is-priority.has-pending {
+    border-color: var(--status-pending-border);
+    background: var(--surface);
+}
+
+.vet-kpi-card.is-priority.has-pending .vet-kpi-icon {
+    background: var(--status-pending-bg);
+    color: var(--status-pending-fg);
+}
+
+.vet-kpi-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    color: var(--green-on-surface);
+}
+
+.metric-label {
+    font-size: calc(12.5px * var(--font-scale));
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.metric-value {
+    font: 700 calc(24px * var(--font-scale)) / 1.15 "Manrope", sans-serif;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+}
+
+.metric-card-action {
+    border: 1px dashed var(--border-chip-active);
+    background: var(--green-tint);
+}
+
+.metric-card-action .metric-value {
+    font-size: calc(15px * var(--font-scale));
+    color: var(--green-on-surface);
+}
+
+/* --- 8. Navegação por Abas Unificada (Modern SaaS Underline Tabs) --- */
+.vet-tabs,
+.vet-nav-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 0;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.vet-tab {
+    position: relative;
+    min-height: 42px;
+    padding: 8px 14px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: calc(13.5px * var(--font-scale));
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: -1px;
+    box-shadow: none;
+    transition: color var(--transition-fast), background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.vet-tab:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+}
+
+.vet-tab.is-active {
+    background: transparent;
+    color: var(--green-on-surface);
+    border-bottom-color: var(--green);
+    box-shadow: none;
+}
+
+/* Sub-abas / Buckets Minimalistas */
+.care-subtabs,
+.vet-bucket-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: 18px;
+}
+
+.care-subtab {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.care-subtab:hover {
+    color: var(--text-primary);
+}
+
+.care-subtab.is-active {
+    background: var(--surface);
+    color: var(--green-on-surface);
+    box-shadow: var(--shadow-xs);
+}
+
+.care-subtab.is-active .filter-count-badge {
+    background: var(--green-tint-strong);
+    color: var(--green-on-surface);
+}
+
+/* --- 9. Cards Simplificados (Resultados, Pets, Chamados, Conversas, Avaliações) --- */
+.user-pet-context-bar {
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: none;
+    margin-bottom: 18px;
+}
+
+.user-result-card,
+.pet-card,
+.request-card,
+.vet-request-card,
+.vet-conversation-card,
+.vet-review-card,
+.vet-manager-card,
+.bv-reputation-card {
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.user-result-card:hover,
+.pet-card:hover,
+.request-card:hover,
+.vet-request-card:hover,
+.vet-conversation-card:hover {
+    border-color: var(--border-hover);
+    transform: none;
+    box-shadow: var(--shadow-soft);
+}
+
+.user-result-card.is-selected {
+    border-color: var(--green);
+    background: var(--green-tint);
+}
+
+.vet-request-card,
+.request-card {
+    padding: 18px 20px;
+}
+
+.vet-card-footer {
+    padding-top: 12px;
+    border-top: 1px solid var(--divider);
+}
+
+.vet-card-pet-block {
+    background: var(--surface-subtle);
+    border: 0;
+    border-radius: var(--radius-md);
+}
+
+.vet-meta-chip,
+.specialty {
+    border-radius: var(--radius-full);
+    background: var(--surface-subtle);
+    border: 1px solid transparent;
+    color: var(--text-chip);
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 500;
+}
+
+.vet-meta-chip.is-warning {
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+    color: var(--status-pending-fg);
+}
+
+.vet-empty-state {
+    padding: 40px 24px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    color: var(--muted);
+}
+
+/* --- 10. Badges de Status Semânticos Padronizados --- */
+.request-status {
+    border-radius: var(--radius-full);
+    padding: 3px 10px;
+    font-size: calc(11.5px * var(--font-scale));
+    font-weight: 600;
+    border: 1px solid transparent;
+}
+
+.request-status.status-pending {
+    background: var(--status-pending-bg);
+    color: var(--status-pending-fg);
+    border-color: var(--status-pending-border);
+}
+
+.request-status.status-accepted,
+.request-status.status-scheduled {
+    background: var(--status-scheduled-bg);
+    color: var(--status-scheduled-fg);
+    border-color: var(--status-scheduled-border);
+}
+
+.request-status.status-confirmed {
+    background: var(--status-confirmed-bg);
+    color: var(--status-confirmed-fg);
+    border-color: var(--status-confirmed-border);
+}
+
+.request-status.status-in_progress {
+    background: var(--status-progress-bg);
+    color: var(--status-progress-fg);
+    border-color: var(--status-progress-border);
+}
+
+.request-status.status-completed {
+    background: var(--status-completed-bg);
+    color: var(--status-completed-fg);
+    border-color: var(--status-completed-border);
+}
+
+.request-status.status-declined,
+.request-status.status-rejected {
+    background: var(--status-danger-bg);
+    color: var(--status-danger-fg);
+    border-color: var(--status-danger-border);
+}
+
+.request-status.status-cancelled,
+.request-status.status-expired,
+.request-status.status-no_show,
+.request-status.status-blocked {
+    background: var(--status-neutral-bg);
+    color: var(--status-neutral-fg);
+    border-color: var(--status-neutral-border);
+}
+
+/* --- 11. Eliminar Caixas Aninhadas no Formulário de Perfil Vet e Tutor --- */
+.vet-home-form {
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    box-shadow: var(--shadow-xs);
+}
+
+.profile-form-section {
+    padding: 20px 0 0;
+    margin-top: 20px;
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: transparent;
+}
+
+.profile-form-section:first-of-type {
+    margin-top: 8px;
+    padding-top: 16px;
+}
+
+.vet-home-form .specialty-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+}
+
+.vet-home-form .specialty-fieldset > legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font: 700 calc(14px * var(--font-scale)) / 1.3 "Manrope", sans-serif;
+    color: var(--text-primary);
+}
+
+.tutor-lgpd-box {
+    padding: 16px !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle) !important;
+}
+
+/* --- 12. Agenda & Calendários (Clean Minimal SaaS) --- */
+.bv-calendar-toolbar {
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-xs);
+}
+
+.bv-cal-view-switch {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+}
+
+.bv-cal-mode-btn {
+    border-radius: var(--radius-xs);
+    padding: 6px 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.bv-cal-mode-btn.is-active {
+    background: var(--surface);
+    color: var(--green-on-surface);
+    box-shadow: var(--shadow-xs);
+}
+
+.bv-calendar-legend {
+    background: transparent;
+    border: 0;
+    padding: 2px 4px;
+    gap: 8px 16px;
+}
+
+.bv-cal-month-wrap,
+.bv-cal-week-col,
+.bv-cal-selected-day-panel,
+.bv-cal-block-form {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+}
+
+.bv-cal-weekdays,
+.bv-cal-week-head {
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.bv-cal-day-cell {
+    border-color: var(--divider);
+}
+
+.bv-cal-day-cell.is-selected {
+    outline: 1.5px solid var(--green);
+    background: var(--green-tint);
+}
+
+.bv-cal-agenda-card {
+    border: 1px solid var(--border-subtle);
+    border-left-width: 3px;
+    border-radius: var(--radius-md);
+    box-shadow: none;
+}
+
+/* Wizard 6 etapas — Calendário & Escolhas */
+.wizard-stepper {
+    gap: 6px;
+}
+
+.wizard-step-dot {
+    border-radius: var(--radius-full);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--muted);
+}
+
+.wizard-step-dot.is-current {
+    background: var(--green);
+    border-color: var(--green);
+    color: #ffffff;
+}
+
+.wizard-step-dot.is-done {
+    background: var(--green-tint);
+    border-color: var(--border-chip-active);
+    color: var(--green-on-surface);
+}
+
+.wizard-vet-banner {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+}
+
+.wizard-choice-card {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.wizard-choice-card:hover:not(:disabled) {
+    border-color: var(--border-hover);
+    background: var(--surface-subtle);
+}
+
+.wizard-choice-card.is-selected {
+    border-color: var(--green);
+    background: var(--green-tint);
+}
+
+.wizard-calendar-box {
+    background: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 14px;
+}
+
+.wizard-slot-btn {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+}
+
+.wizard-slot-btn.is-selected {
+    background: var(--green);
+    border-color: var(--green);
+    color: #ffffff;
+}
+
+/* --- 13. Drawers, Modais, Detalhes do Atendimento e Chat Flutuante --- */
+.vet-drawer {
+    background: var(--surface);
+    border-left: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-drawer);
+    padding: 24px 24px 32px;
+}
+
+.left-drawer {
+    background: var(--surface);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: 10px 0 32px rgba(15, 29, 25, 0.10);
+}
+
+.left-menu-item {
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+}
+
+.left-menu-item:hover {
+    background: var(--surface-subtle);
+    border-color: var(--border-subtle);
+}
+
+.auth-modal {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: var(--shadow-panel);
+    padding: 28px;
+}
+
+.auth-provider-btn {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.auth-provider-btn:hover {
+    background: var(--surface-subtle);
+    border-color: var(--border-hover);
+}
+
+/* Detalhes do atendimento: seções planas separadas por hairline (sem caixas empilhadas) */
+.care-detail-header {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 14px;
+}
+
+.care-section-box {
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: transparent;
+    padding: 16px 0 0;
+    margin-top: 16px;
+    box-shadow: none;
+}
+
+.care-financial-grid {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.care-adjustment-card {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.care-schedule-window-banner.is-window {
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+    color: var(--status-pending-fg);
+}
+
+.care-schedule-window-banner.is-confirmed {
+    background: var(--status-confirmed-bg);
+    border-color: var(--status-confirmed-border);
+    color: var(--status-confirmed-fg);
+}
+
+.care-pending-adjustment-banner,
+.care-completion-blocked-banner {
+    background: var(--status-pending-bg);
+    border-color: var(--status-pending-border);
+    color: var(--status-pending-fg);
+    border-radius: var(--radius-sm);
+}
+
+/* Chat Flutuante Minimalista */
+.floating-chat-panel {
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-panel);
+}
+
+.floating-chat-bubble {
+    box-shadow: var(--shadow-panel);
+    border: 2px solid var(--surface);
+}
+
+/* Notificações */
+.notification-item {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.notification-item.is-unread {
+    background: var(--green-tint);
+    border-color: var(--border-chip-active);
+}
+
+/* --- 14. Responsividade Refinada (Zero Overflow em 390px e 360px) --- */
+@media (max-width: 1024px) {
+    .vet-kpi-grid,
+    .user-metrics-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
+    .vet-home-shell,
+    .user-home-shell,
+    .vet-dashboard-shell {
+        width: 92vw;
+        padding: 18px 0 56px;
+    }
+
+    .vet-tabs,
+    .vet-nav-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+
+    .vet-tabs::-webkit-scrollbar,
+    .vet-nav-bar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .vet-tab {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .care-subtabs,
+    .vet-bucket-bar {
+        width: 100%;
+    }
+
+    .vet-home-form {
+        padding: 18px 16px;
+    }
+
+    .public-contact-banner {
+        padding: 20px 18px;
+    }
+}
+
+@media (max-width: 640px) {
+    .topbar,
+    .public-topbar {
+        min-height: 62px;
+        padding: 8px 12px;
+        gap: 8px;
+    }
+
+    .topbar-left {
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .topbar-actions {
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .brand-logo {
+        height: 28px;
+    }
+
+    .icon-button {
+        width: 40px;
+        height: 40px;
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    .topbar-login-link {
+        padding: 0 8px;
+        font-size: calc(12.5px * var(--font-scale));
+    }
+
+    .menu-button {
+        padding: 0 10px;
+        min-height: 38px;
+        font-size: calc(12.5px * var(--font-scale));
+        white-space: nowrap;
+    }
+
+    .public-map-stage > .profile-panel {
+        position: fixed;
+        top: auto;
+        right: 4vw;
+        bottom: 12px;
+        width: 92vw;
+        max-height: 70vh;
+    }
+
+    .vet-kpi-card,
+    .metric-card {
+        padding: 12px 14px;
+    }
+
+    .metric-value {
+        font-size: calc(20px * var(--font-scale));
+    }
+
+    .vet-drawer {
+        padding: 20px 16px 28px;
+    }
+
+    .auth-modal {
+        padding: 22px 18px;
+    }
+
+    .user-pet-context-bar {
+        gap: 10px;
+    }
+
+    .user-pet-context-copy {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .user-pet-context-copy label {
+        margin: 0;
+    }
+}
+
+@media (max-width: 400px) {
+    .brand-logo {
+        height: 25px;
+    }
+
+    .menu-button svg {
+        display: none;
+    }
+
+    .topbar-login-link {
+        padding: 0 6px;
+        font-size: 12px;
+    }
+
+    .menu-button {
+        padding: 0 9px;
+        font-size: 12px;
+    }
+}
