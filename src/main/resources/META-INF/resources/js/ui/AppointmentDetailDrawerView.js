@@ -3,6 +3,7 @@ import { MapConfig } from "../config/MapConfig.js";
 import { createIcon } from "./Icons.js";
 import { createStarDisplay, createStarRatingInput, createInlineRatingBadge, getRatingScaleMeta } from "./StarRatingComponent.js";
 import { formatBrl, parsePositivePrice, roundMoney } from "./CarePricingHelpers.js";
+import { formatDeclineCountdown } from "./AppointmentCalendarHelpers.js";
 
 export class AppointmentDetailDrawerView {
     constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, preferences, viewerRole, onUpdated, onBeforeOpen, onOpenChat, onLoaded, onClosed }) {
@@ -31,6 +32,8 @@ export class AppointmentDetailDrawerView {
         this.feedbackSuccess = false;
         this.adjustmentFormOpen = false;
         this.adjustmentDraft = { amount: "", description: "", justification: "", error: "", submitting: false };
+        this.declineFormOpen = false;
+        this.declineDraft = { reason: "", error: "", submitting: false };
 
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
         this.closeBtn?.addEventListener("click", () => this.close());
@@ -57,6 +60,8 @@ export class AppointmentDetailDrawerView {
         this.feedbackText = "";
         this.adjustmentFormOpen = false;
         this.adjustmentDraft = { amount: "", description: "", justification: "", error: "", submitting: false };
+        this.declineFormOpen = false;
+        this.declineDraft = { reason: "", error: "", submitting: false };
         this.destroyTravelMap();
 
         this.drawer.classList.add("is-open");
@@ -74,10 +79,13 @@ export class AppointmentDetailDrawerView {
         this.destroyTravelMap();
         this.requestId = null;
         if (!this.drawer) return;
+        this.focusTrap?.deactivate({ restoreFocus });
+        if (document.activeElement && this.drawer.contains(document.activeElement)) {
+            document.activeElement.blur();
+        }
         this.drawer.classList.remove("is-open");
         this.drawer.setAttribute("aria-hidden", "true");
         this.backdrop?.classList.remove("is-open");
-        this.focusTrap?.deactivate({ restoreFocus });
         this.onClosed?.();
     }
 
@@ -153,6 +161,9 @@ export class AppointmentDetailDrawerView {
             const nextAdjSig = nextAdjList.map((a) => `${a.id}:${a.status}`).join(",");
 
             const changed = prevReq?.status !== freshDetail?.request?.status
+                || prevReq?.canDecline !== freshDetail?.request?.canDecline
+                || prevReq?.confirmedAt !== freshDetail?.request?.confirmedAt
+                || prevReq?.declinedAt !== freshDetail?.request?.declinedAt
                 || prevReq?.unreadMessages !== freshDetail?.request?.unreadMessages
                 || prevReq?.pendingAdjustmentsCount !== freshDetail?.request?.pendingAdjustmentsCount
                 || prevReq?.currentApprovedTotal !== freshDetail?.request?.currentApprovedTotal
@@ -166,7 +177,7 @@ export class AppointmentDetailDrawerView {
                 || prevReviewCount !== (freshDetail?.reviews?.length ?? 0);
 
             this.detail = freshDetail;
-            if (changed && !this.adjustmentFormOpen) {
+            if (changed && !this.adjustmentFormOpen && !this.declineFormOpen) {
                 this.render();
                 this.onUpdated?.();
             }
@@ -265,6 +276,13 @@ export class AppointmentDetailDrawerView {
             pairs.push([this.t("care.approxDistanceLabel"), this.i18n ? this.i18n.formatDistance(req.approxDistanceKm) : `${req.approxDistanceKm} km`]);
         }
         if (req.insuranceName) pairs.push([this.t("tutor.insurances"), req.insuranceName]);
+        if (req.acceptedAt) pairs.push([this.t("calendar.acceptedAtLabel"), this.formatDate(req.acceptedAt)]);
+        if (req.declineDeadline && (req.status === "SCHEDULED" || req.status === "CONFIRMED" || req.status === "DECLINED")) {
+            pairs.push([this.t("calendar.declineDeadlineLabel"), this.formatDate(req.declineDeadline)]);
+        }
+        if (req.confirmedAt) pairs.push([this.t("calendar.confirmedAtLabel"), this.formatDate(req.confirmedAt)]);
+        if (req.declinedAt) pairs.push([this.t("calendar.declinedAtLabel"), this.formatDate(req.declinedAt)]);
+        if (req.declineReason) pairs.push([this.t("calendar.declineReasonLabel"), req.declineReason]);
         if (req.rejectionReason) pairs.push([this.t("care.rejectionReasonLabel"), req.rejectionReason]);
         if (req.cancellationReason) pairs.push([this.t("care.cancellationReasonLabel"), req.cancellationReason]);
 
@@ -286,6 +304,37 @@ export class AppointmentDetailDrawerView {
         feedbackEl.textContent = this.feedbackText || "";
 
         this.contentEl.append(header, dl, feedbackEl);
+
+        // Decline window / confirmation lifecycle banner for scheduled appointments
+        if (req.urgency === "SCHEDULED" && (req.status === "SCHEDULED" || req.status === "CONFIRMED")) {
+            const banner = document.createElement("div");
+            if (req.status === "SCHEDULED" && req.canDecline) {
+                banner.className = "care-schedule-window-banner is-window";
+                banner.append(
+                    createIcon("clock", { size: 15 }),
+                    document.createTextNode(
+                        this.viewerRole === "VETERINARIAN"
+                            ? this.t("calendar.vetDeclineWindowBanner", {
+                                remaining: formatDeclineCountdown(req.declineRemainingSeconds, this.i18n),
+                                deadline: this.formatDate(req.declineDeadline)
+                            })
+                            : this.t("calendar.tutorDeclineWindowBanner", {
+                                remaining: formatDeclineCountdown(req.declineRemainingSeconds, this.i18n),
+                                deadline: this.formatDate(req.declineDeadline)
+                            })
+                    )
+                );
+            } else if (req.status === "CONFIRMED") {
+                banner.className = "care-schedule-window-banner is-confirmed";
+                banner.append(
+                    createIcon("check-check", { size: 15 }),
+                    document.createTextNode(this.t("calendar.definitivelyConfirmedBanner"))
+                );
+            }
+            if (banner.childNodes.length > 0) {
+                this.contentEl.append(banner);
+            }
+        }
 
         // Role-specific lifecycle actions
         const actionsSection = this.buildActionsSection(req);
@@ -375,11 +424,19 @@ export class AppointmentDetailDrawerView {
                 rejectBtn.className = "danger-button vet-icon-btn";
                 rejectBtn.append(createIcon("x", { size: 15 }), document.createTextNode(this.t("care.actionReject")));
                 rejectBtn.addEventListener("click", () => {
-                    const reason = window.prompt(this.t("care.rejectReasonPrompt")) || "";
-                    runAction(() => this.api.rejectRequest(req.id, reason), "care.rejectedSuccess");
+                    const promptKey = req.urgency === "SCHEDULED" ? "calendar.rejectScheduledReasonPrompt" : "care.rejectReasonPrompt";
+                    const reason = window.prompt(this.t(promptKey));
+                    if (reason === null) return;
+                    if (req.urgency === "SCHEDULED" && reason.trim().length < 3) {
+                        this.feedbackSuccess = false;
+                        this.feedbackText = this.t("calendar.reasonRequiredError");
+                        this.render();
+                        return;
+                    }
+                    runAction(() => this.api.rejectRequest(req.id, reason.trim()), "care.rejectedSuccess");
                 });
                 actions.append(acceptBtn, rejectBtn);
-            } else if (req.status === "ACCEPTED" || req.status === "SCHEDULED") {
+            } else if (req.status === "ACCEPTED" || req.status === "SCHEDULED" || req.status === "CONFIRMED") {
                 const startBtn = document.createElement("button");
                 startBtn.type = "button";
                 startBtn.className = "submit-button";
@@ -388,6 +445,21 @@ export class AppointmentDetailDrawerView {
                     () => this.api.startCare(req.id, ""),
                     "care.startedSuccess"
                 ));
+
+                actions.append(startBtn);
+
+                if (req.canDecline) {
+                    const declineBtn = document.createElement("button");
+                    declineBtn.type = "button";
+                    declineBtn.className = "danger-button vet-icon-btn";
+                    declineBtn.append(createIcon("ban", { size: 14 }), document.createTextNode(this.t("calendar.actionDecline")));
+                    declineBtn.addEventListener("click", () => {
+                        this.declineFormOpen = !this.declineFormOpen;
+                        this.declineDraft = { reason: "", error: "", submitting: false };
+                        this.render();
+                    });
+                    actions.append(declineBtn);
+                }
 
                 const noShowBtn = document.createElement("button");
                 noShowBtn.type = "button";
@@ -403,10 +475,11 @@ export class AppointmentDetailDrawerView {
                 cancelBtn.className = "danger-button";
                 cancelBtn.textContent = this.t("care.actionCancel");
                 cancelBtn.addEventListener("click", () => {
-                    const reason = window.prompt(this.t("care.cancelReasonPrompt")) || "";
-                    runAction(() => this.api.cancelRequest(req.id, reason), "care.cancelledSuccess");
+                    const reason = window.prompt(this.t("care.cancelReasonPrompt"));
+                    if (reason === null) return;
+                    runAction(() => this.api.cancelRequest(req.id, reason.trim()), "care.cancelledSuccess");
                 });
-                actions.append(startBtn, noShowBtn, cancelBtn);
+                actions.append(noShowBtn, cancelBtn);
             } else if (req.status === "IN_PROGRESS") {
                 const pendingAdj = Number(req.pendingAdjustmentsCount || 0);
                 const completeBtn = document.createElement("button");
@@ -435,14 +508,16 @@ export class AppointmentDetailDrawerView {
                 }
             }
         } else if (this.viewerRole === "TUTOR") {
-            if (req.status === "PENDING" || req.status === "ACCEPTED" || req.status === "SCHEDULED") {
+            if (req.status === "PENDING" || req.status === "ACCEPTED" || req.status === "SCHEDULED" || req.status === "CONFIRMED") {
                 const cancelBtn = document.createElement("button");
                 cancelBtn.type = "button";
                 cancelBtn.className = "danger-button";
                 cancelBtn.textContent = this.t("care.actionCancel");
                 cancelBtn.addEventListener("click", () => {
-                    const reason = window.prompt(this.t("care.cancelReasonPrompt")) || "";
-                    runAction(() => this.api.cancelRequest(req.id, reason), "care.cancelledSuccess");
+                    const promptKey = req.status === "CONFIRMED" ? "calendar.cancelConfirmedPrompt" : "care.cancelReasonPrompt";
+                    const reason = window.prompt(this.t(promptKey));
+                    if (reason === null) return;
+                    runAction(() => this.api.cancelRequest(req.id, reason.trim()), "care.cancelledSuccess");
                 });
                 actions.append(cancelBtn);
             }
@@ -450,6 +525,84 @@ export class AppointmentDetailDrawerView {
 
         if (actions.childElementCount === 0) return null;
         box.append(actions);
+
+        if (this.viewerRole === "VETERINARIAN" && req.canDecline && this.declineFormOpen) {
+            const form = document.createElement("form");
+            form.className = "vet-form care-adjustment-form";
+
+            const heading = document.createElement("p");
+            heading.className = "settings-field-label";
+            heading.textContent = this.t("calendar.declineFormTitle");
+            const hint = document.createElement("p");
+            hint.className = "settings-hint";
+            hint.textContent = this.t("calendar.declineFormHint");
+
+            const reasonLabel = document.createElement("label");
+            reasonLabel.textContent = this.t("calendar.declineReasonInputLabel");
+            const reasonArea = document.createElement("textarea");
+            reasonArea.rows = 2;
+            reasonArea.required = true;
+            reasonArea.maxLength = 400;
+            reasonArea.placeholder = this.t("calendar.declineReasonPlaceholder");
+            reasonArea.value = this.declineDraft.reason;
+            reasonArea.addEventListener("input", () => { this.declineDraft.reason = reasonArea.value; });
+            reasonLabel.append(reasonArea);
+
+            const errP = document.createElement("p");
+            errP.className = "drawer-message";
+            errP.setAttribute("role", "status");
+            errP.setAttribute("aria-live", "polite");
+            errP.textContent = this.declineDraft.error || "";
+
+            const row = document.createElement("div");
+            row.className = "care-actions-row";
+            const confirmBtn = document.createElement("button");
+            confirmBtn.type = "submit";
+            confirmBtn.className = "danger-button vet-icon-btn";
+            confirmBtn.disabled = this.declineDraft.submitting;
+            confirmBtn.append(createIcon("ban", { size: 14 }), document.createTextNode(this.t("calendar.confirmDeclineButton")));
+
+            const abortBtn = document.createElement("button");
+            abortBtn.type = "button";
+            abortBtn.className = "text-button";
+            abortBtn.textContent = this.t("common.cancel");
+            abortBtn.addEventListener("click", () => {
+                this.declineFormOpen = false;
+                this.render();
+            });
+
+            row.append(confirmBtn, abortBtn);
+            form.append(heading, hint, reasonLabel, errP, row);
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const clean = reasonArea.value.trim();
+                if (clean.length < 3) {
+                    this.declineDraft.error = this.t("calendar.reasonRequiredError");
+                    errP.textContent = this.declineDraft.error;
+                    reasonArea.focus();
+                    return;
+                }
+                this.declineDraft.submitting = true;
+                this.declineDraft.error = "";
+                confirmBtn.disabled = true;
+                try {
+                    await this.api.declineRequest(req.id, clean);
+                    this.declineFormOpen = false;
+                    this.feedbackSuccess = true;
+                    this.feedbackText = this.t("calendar.declinedSuccess");
+                    await this.reloadAll();
+                    this.onUpdated?.();
+                } catch (err) {
+                    this.declineDraft.submitting = false;
+                    this.declineDraft.error = err.message || this.t("care.actionError");
+                    errP.textContent = this.declineDraft.error;
+                    confirmBtn.disabled = false;
+                }
+            });
+            box.append(form);
+        }
+
         return box;
     }
 
@@ -465,7 +618,7 @@ export class AppointmentDetailDrawerView {
         headRow.append(title);
 
         const isCompleted = req.status === "COMPLETED";
-        const isOpenForAdjustments = ["ACCEPTED", "SCHEDULED", "IN_PROGRESS"].includes(req.status);
+        const isOpenForAdjustments = ["ACCEPTED", "SCHEDULED", "CONFIRMED", "IN_PROGRESS"].includes(req.status);
         const pendingCount = Number(req.pendingAdjustmentsCount || 0);
 
         if (isCompleted) {

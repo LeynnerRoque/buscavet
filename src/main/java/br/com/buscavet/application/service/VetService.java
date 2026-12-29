@@ -12,6 +12,7 @@ import br.com.buscavet.domain.repository.VetRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.ws.rs.ForbiddenException;
 
 import java.util.Comparator;
 import java.util.List;
@@ -60,7 +61,10 @@ public class VetService {
     }
 
     @Transactional
-    public VetResponse create(VetCreateRequest request) {
+    public VetResponse create(VetCreateRequest request, Long ownerAccountId) {
+        if (ownerAccountId == null) {
+            throw new ForbiddenException("Autenticação obrigatória para criar registro veterinário.");
+        }
         validate(request);
         String crmv = request.crmv().trim();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
@@ -71,6 +75,7 @@ public class VetService {
         List<Specialty> specialties = resolveSpecialties(request.especialidades());
         Vet vet = new Vet(
                 null,
+                ownerAccountId,
                 crmv,
                 request.nome().trim(),
                 email,
@@ -83,9 +88,14 @@ public class VetService {
     }
 
     @Transactional
-    public Optional<VetResponse> update(long id, VetCreateRequest request) {
-        if (vetRepository.findById(id).isEmpty()) {
+    public Optional<VetResponse> update(long id, VetCreateRequest request, Long requesterAccountId) {
+        Optional<Vet> existingOpt = vetRepository.findById(id);
+        if (existingOpt.isEmpty()) {
             return Optional.empty();
+        }
+        Vet existing = existingOpt.get();
+        if (requesterAccountId == null || existing.ownerAccountId() == null || !existing.ownerAccountId().equals(requesterAccountId)) {
+            throw new ForbiddenException("Você não tem permissão para alterar o cadastro de outro veterinário.");
         }
         validate(request);
         String crmv = request.crmv().trim();
@@ -96,6 +106,7 @@ public class VetService {
         List<Specialty> specialties = resolveSpecialties(request.especialidades());
         Vet vet = new Vet(
                 id,
+                existing.ownerAccountId(),
                 crmv,
                 request.nome().trim(),
                 email,
@@ -108,7 +119,15 @@ public class VetService {
     }
 
     @Transactional
-    public boolean delete(long id) {
+    public boolean delete(long id, Long requesterAccountId) {
+        Optional<Vet> existingOpt = vetRepository.findById(id);
+        if (existingOpt.isEmpty()) {
+            return false;
+        }
+        Vet existing = existingOpt.get();
+        if (requesterAccountId == null || existing.ownerAccountId() == null || !existing.ownerAccountId().equals(requesterAccountId)) {
+            throw new ForbiddenException("Você não tem permissão para excluir o cadastro de outro veterinário.");
+        }
         return vetRepository.deleteById(id);
     }
 

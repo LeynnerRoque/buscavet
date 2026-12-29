@@ -1,13 +1,10 @@
 package br.com.buscavet.application.service;
 
-import br.com.buscavet.application.dto.VetProfileDtos.CreateServiceRequestPayload;
 import br.com.buscavet.application.dto.VetProfileDtos.ServiceRequestResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileResponse;
 import br.com.buscavet.application.dto.VetProfileDtos.VetProfileUpsertRequest;
 import br.com.buscavet.domain.model.enums.AccountRole;
 import br.com.buscavet.domain.model.templates.ReputationSummary;
-import br.com.buscavet.domain.model.templates.ServiceRequestItem;
-import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
 import br.com.buscavet.domain.model.templates.VetAccount;
 import br.com.buscavet.domain.model.templates.VetProfile;
 import br.com.buscavet.domain.repository.ServiceRequestRepository;
@@ -179,82 +176,6 @@ public class VetAccountManagementService {
         return requestRepository.findByVetProfileId(profile.id()).stream()
                 .map(ServiceRequestResponse::fromDomain)
                 .toList();
-    }
-
-    @Transactional
-    public ServiceRequestResponse createServiceRequest(long vetProfileId, CreateServiceRequestPayload payload) {
-        profileRepository.findProfileById(vetProfileId)
-                .orElseThrow(() -> new NotFoundException("Veterinário não encontrado"));
-        if (payload == null || isBlank(payload.tutorName()) || isBlank(payload.petName())) {
-            throw new BadRequestException("Nome do tutor e nome do pet são obrigatórios");
-        }
-        ServiceRequestItem saved = requestRepository.save(new ServiceRequestItem(
-                null,
-                vetProfileId,
-                payload.tutorName().trim(),
-                payload.petName().trim(),
-                isBlank(payload.petSpecies()) ? "Pet" : payload.petSpecies().trim(),
-                isBlank(payload.serviceType()) ? "Consulta" : payload.serviceType().trim(),
-                payload.insuranceName() == null ? "" : payload.insuranceName().trim(),
-                payload.notes() == null ? "" : payload.notes().trim(),
-                "PENDENTE",
-                Instant.now()
-        ));
-        return ServiceRequestResponse.fromDomain(saved);
-    }
-
-    @Transactional
-    public ServiceRequestResponse updateServiceRequestStatus(Long accountId, long requestId, String status) {
-        VetProfile profile = profileRepository.findByAccountId(accountId)
-                .orElseThrow(() -> new NotFoundException("Perfil veterinário não encontrado"));
-        ServiceRequestStatus target;
-        try {
-            target = ServiceRequestStatus.fromStringOrLegacy(status);
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Status inválido");
-        }
-        ServiceRequestItem existing = requestRepository.findByIdAndVetProfileId(requestId, profile.id())
-                .orElseThrow(() -> new NotFoundException("Solicitação não encontrada"));
-        ServiceRequestItem updated = new ServiceRequestItem(
-                existing.id(),
-                existing.vetProfileId(),
-                existing.vetAccountId() != null ? existing.vetAccountId() : profile.accountId(),
-                existing.tutorAccountId(),
-                existing.petId(),
-                existing.tutorName(),
-                existing.petName(),
-                existing.petSpecies(),
-                existing.specialty(),
-                existing.serviceType(),
-                existing.modality(),
-                existing.urgency(),
-                existing.insuranceName(),
-                existing.reason(),
-                existing.notes(),
-                existing.serviceRegion(),
-                existing.serviceAddress(),
-                existing.serviceAccessNotes(),
-                existing.serviceLatitude(),
-                existing.serviceLongitude(),
-                existing.searchLatitude(),
-                existing.searchLongitude(),
-                existing.scheduledAt(),
-                existing.durationMinutes(),
-                existing.confirmedAt(),
-                existing.startedAt(),
-                existing.completedAt(),
-                existing.cancelledAt(),
-                existing.expiresAt(),
-                existing.rejectionReason(),
-                existing.cancellationReason(),
-                existing.originalPrice(),
-                existing.finalPrice(),
-                existing.estimatedValue(),
-                target,
-                existing.requestedAt(),
-                existing.version()
-        );
-        return ServiceRequestResponse.fromDomain(requestRepository.save(updated));
     }
 
     private void validateRequest(VetProfileUpsertRequest request) {

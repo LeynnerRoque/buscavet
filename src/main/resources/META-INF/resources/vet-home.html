@@ -8,39 +8,13 @@
     <title>Painel do Veterinário — BuscaVet</title>
     <link rel="icon" type="image/png" href="/assets/images/favicon-buscavet.png">
     <link rel="apple-touch-icon" href="/assets/images/favicon-buscavet.png">
-    <script>
-        (function () {
-            try {
-                var raw = window.localStorage.getItem("buscavet:preferences");
-                var prefs = raw ? JSON.parse(raw) : {};
-                var themeMode = prefs.theme === "dark" || prefs.theme === "light" || prefs.theme === "system" ? prefs.theme : "light";
-                var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-                var resolvedTheme = themeMode === "system" ? (prefersDark ? "dark" : "light") : themeMode;
-                var fontSize = prefs.fontSize === "small" || prefs.fontSize === "large" ? prefs.fontSize : "normal";
-                var prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                var reducedMotion = Boolean(prefs.reducedMotion || prefersReduced);
-                var markerSize = prefs.markerSize === "compact" || prefs.markerSize === "large" ? prefs.markerSize : "normal";
-                var lang = prefs.language === "en" || prefs.language === "es" ? prefs.language : "pt-BR";
-                var root = document.documentElement;
-                root.dataset.theme = resolvedTheme;
-                root.dataset.themeMode = themeMode;
-                root.dataset.fontSize = fontSize;
-                root.dataset.reducedMotion = String(reducedMotion);
-                root.dataset.markerSize = markerSize;
-                root.lang = lang;
-                var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#0e1613" : "#f7f8f4");
-            } catch (e) {
-                // Keep safe defaults
-            }
-        })();
-    </script>
+    <script src="/js/theme-init.js"></script>
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
-    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css">
-    <link rel="stylesheet" href="/css/styles.css?v=20261228-pricing1">
-    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"></script>
-    <script type="module" src="/js/vet-home.js?v=20261228-pricing1"></script>
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
+    <link rel="stylesheet" href="/css/styles.css?v=20261228-calendar1">
+    <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
+    <script type="module" src="/js/vet-home.js?v=20261228-calendar1"></script>
 </head>
 
 <body>
@@ -184,6 +158,18 @@
                 <span class="filter-count-badge" id="requests-badge" hidden>0</span>
             </button>
 
+            <button type="button" class="vet-tab" role="tab" aria-selected="false" aria-controls="tab-calendar"
+                data-tab="calendar">
+                <svg class="bv-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <span data-i18n="vetHome.tabCalendar">Agenda</span>
+            </button>
+
             <button type="button" class="vet-tab" role="tab" aria-selected="false" aria-controls="tab-conversations"
                 data-tab="conversations">
                 <svg class="bv-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -295,8 +281,10 @@
                         <option value="PENDING" data-i18n="care.status.PENDING">Aguardando resposta</option>
                         <option value="ACCEPTED" data-i18n="care.status.ACCEPTED">Aceito</option>
                         <option value="SCHEDULED" data-i18n="care.status.SCHEDULED">Agendado</option>
+                        <option value="CONFIRMED" data-i18n="care.status.CONFIRMED">Confirmado</option>
                         <option value="IN_PROGRESS" data-i18n="care.status.IN_PROGRESS">Em andamento</option>
                         <option value="COMPLETED" data-i18n="care.status.COMPLETED">Concluído</option>
+                        <option value="DECLINED" data-i18n="care.status.DECLINED">Desistência</option>
                         <option value="REJECTED" data-i18n="care.status.REJECTED">Recusado</option>
                         <option value="CANCELLED" data-i18n="care.status.CANCELLED">Cancelado</option>
                         <option value="EXPIRED" data-i18n="care.status.EXPIRED">Expirado</option>
@@ -346,6 +334,17 @@
                 <button type="button" class="text-button" id="vet-page-next"
                     data-i18n="vetHome.nextPage">Próxima</button>
             </div>
+        </section>
+
+        <!-- Aba 1.5: Agenda / Calendário de Consultas -->
+        <section class="vet-panel" id="tab-calendar" role="tabpanel" hidden>
+            <div class="vet-panel-toolbar">
+                <div>
+                    <h2 data-i18n="calendar.vetTitle">Agenda de Consultas</h2>
+                    <p class="map-caption" data-i18n="calendar.vetSubtitle">Visualize sua agenda por mês, semana ou dia, gerencie bloqueios de horário e acompanhe prazos de confirmação.</p>
+                </div>
+            </div>
+            <div id="vet-calendar-container"></div>
         </section>
 
         <!-- Aba 2: Conversas -->
@@ -727,6 +726,18 @@
                 </span>
                 <span data-i18n="vetHome.tabRequests">Central de Chamados</span>
                 <small class="menu-badge" id="menu-requests-badge" hidden>0</small>
+            </button>
+            <button class="left-menu-item is-available" type="button" data-menu-action="go-calendar">
+                <span class="left-menu-icon" aria-hidden="true">
+                    <svg class="bv-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                </span>
+                <span data-i18n="vetHome.tabCalendar">Agenda</span>
             </button>
             <button class="left-menu-item is-available" type="button" data-menu-action="go-conversations">
                 <span class="left-menu-icon" aria-hidden="true">

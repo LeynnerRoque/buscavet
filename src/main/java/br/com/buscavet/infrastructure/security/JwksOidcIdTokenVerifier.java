@@ -2,6 +2,8 @@ package br.com.buscavet.infrastructure.security;
 
 import br.com.buscavet.domain.model.templates.VerifiedOidcIdentity;
 import br.com.buscavet.domain.port.OidcIdTokenVerifier;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotAuthorizedException;
@@ -19,6 +21,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.AlgorithmParameters;
 import java.security.KeyFactory;
+import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
@@ -32,6 +35,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -66,6 +70,10 @@ public class JwksOidcIdTokenVerifier implements OidcIdTokenVerifier {
 
     private final long jwksCacheTtlSeconds;
     private final Map<String, CachedJwks> jwksCache = new ConcurrentHashMap<>();
+    private final Cache<String, Instant> consumedIdTokens = Caffeine.newBuilder()
+            .maximumSize(20_000)
+            .expireAfterWrite(Duration.ofHours(2))
+            .build();
 
     @Inject
     public JwksOidcIdTokenVerifier(
@@ -102,6 +110,8 @@ public class JwksOidcIdTokenVerifier implements OidcIdTokenVerifier {
      */
     public void clearCache() {
         jwksCache.clear();
+        consumedIdTokens.invalidateAll();
+        consumedIdTokens.cleanUp();
     }
 
     @Override
@@ -205,6 +215,15 @@ public class JwksOidcIdTokenVerifier implements OidcIdTokenVerifier {
 
         String fullName = textOrNull(claims, "name");
         String pictureUrl = textOrNull(claims, "picture");
+
+        // Anti-replay protection: each verified ID Token (by jti or SHA-256 digest) can only be exchanged once
+        String jti = textOrNull(claims, "jti");
+        String replayKey = provider + ":" + (jti != null && !jti.isBlank() ? "jti:" + jti.trim() : "sha256:" + sha256Hex(idToken.trim()));
+        Instant existingExp = consumedIdTokens.asMap().putIfAbsent(replayKey, expiresAt);
+        if (existingExp != null) {
+            log.warn("OIDC_VERIFY_FAILED provider={} reason=token_replay", provider);
+            throw unauthorized("ID Token OIDC já utilizado (replay bloqueado).");
+        }
 
         return new VerifiedOidcIdentity(
                 provider,
@@ -483,6 +502,15 @@ public class JwksOidcIdTokenVerifier implements OidcIdTokenVerifier {
     private static boolean isPlaceholderSecret(String value) {
         String lower = value.toLowerCase(Locale.ROOT);
         return lower.startsWith("placeholder-") || lower.equals("local-dev-placeholder");
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to hash OIDC token for replay protection", ex);
+        }
     }
 
     private static boolean constantTimeEquals(String a, String b) {

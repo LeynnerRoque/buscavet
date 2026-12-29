@@ -2,8 +2,12 @@ package br.com.buscavet.domain.model.enums;
 
 public enum NotificationType {
     NEW_REQUEST,
+    SCHEDULE_REQUESTED,
     REQUEST_ACCEPTED,
     REQUEST_SCHEDULED,
+    SCHEDULE_CONFIRMED,
+    SCHEDULE_DECLINED_BY_VET,
+    SCHEDULE_EXPIRED,
     REQUEST_REJECTED,
     REQUEST_CANCELLED,
     CHAT_MESSAGE,

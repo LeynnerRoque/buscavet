@@ -3,6 +3,7 @@ package br.com.buscavet.interfaces.rest;
 import br.com.buscavet.application.dto.CareLifecycleDtos.CareRequestDetailResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.PagedCareRequestsResponse;
 import br.com.buscavet.application.dto.CareLifecycleDtos.ReputationResponse;
+import br.com.buscavet.application.dto.CareLifecycleDtos.TutorCalendarResponse;
 import br.com.buscavet.application.dto.TutorDtos.PetResponse;
 import br.com.buscavet.application.dto.TutorDtos.PetUpsertRequest;
 import br.com.buscavet.application.dto.TutorDtos.TutorProfileResponse;
@@ -150,6 +151,18 @@ public class TutorResource {
             @PathParam("id") long requestId) {
         Long accountId = requireTutorAccountId(authorization, cookieToken);
         return lifecycleService.getRequestDetail(accountId, requestId);
+    }
+
+    @GET
+    @Path("/me/calendar")
+    @Operation(summary = "Consultar calendário de agendamentos do tutor autenticado")
+    public TutorCalendarResponse getMyCalendar(
+            @HeaderParam("Authorization") String authorization,
+            @CookieParam("BUSCAVET_SESSION") String cookieToken,
+            @QueryParam("from") String from,
+            @QueryParam("to") String to) {
+        Long accountId = requireTutorAccountId(authorization, cookieToken);
+        return lifecycleService.getTutorCalendar(accountId, from, to);
     }
 
     @GET

@@ -21,6 +21,8 @@ import { NotificationBellView } from "./ui/NotificationBellView.js";
 import { createIcon } from "./ui/Icons.js";
 import { createInlineRatingBadge, createReputationSummaryCard } from "./ui/StarRatingComponent.js";
 import { formatBrl } from "./ui/CarePricingHelpers.js";
+import { VetCalendarView } from "./ui/VetCalendarView.js";
+import { formatDeclineCountdown } from "./ui/AppointmentCalendarHelpers.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
 
@@ -78,6 +80,8 @@ let petManager;
 let tutorProfileForm;
 let careWizard;
 let careDetail;
+let tutorCalendar;
+let tutorCareViewMode = "list";
 let floatingChat;
 let notificationBell;
 let currentTutorReputation = null;
@@ -152,7 +156,7 @@ profile.setServiceRequestConfig({
     getTutorName: () => currentTutorProfile?.fullName || currentUser?.fullName || "Tutor BuscaVet",
     getPets: () => petManager?.getPets() ?? [],
     getSelectedPetId: () => activePetSelect?.value || "",
-    onStartWizard: (vet, triggerEl) => careWizard.open(vet, triggerEl),
+    onStartWizard: (vet, triggerEl, opts) => careWizard.open(vet, triggerEl, opts),
     onSubmit: (vetProfileId, payload) => tutorApi.createServiceRequest(vetProfileId, payload)
 });
 
@@ -700,6 +704,17 @@ async function loadTutorCareRequests() {
                 sub.textContent = `${req.petName} · ${modLabel} · ${when}${dist}${pricePart}`;
 
                 card.append(top, sub);
+                if (req.canDecline && req.declineRemainingSeconds > 0) {
+                    const winNote = document.createElement("p");
+                    winNote.className = "bv-cal-decline-hint";
+                    winNote.append(
+                        createIcon("clock", { size: 13 }),
+                        document.createTextNode(i18n.t("calendar.declineWindowRemaining", {
+                            remaining: formatDeclineCountdown(req.declineRemainingSeconds, i18n)
+                        }))
+                    );
+                    card.append(winNote);
+                }
                 if (Number(req.pendingAdjustmentsCount || 0) > 0) {
                     const pendingNote = document.createElement("p");
                     pendingNote.className = "care-pending-adjustment-banner";
@@ -808,6 +823,7 @@ i18n.subscribe(() => {
     }
     profile.rerender();
     map.refreshTranslations();
+    tutorCalendar?.render();
     floatingChat?.rerender();
 });
 
@@ -929,6 +945,15 @@ floatingChat = new FloatingChatBubbleView({
     }
 });
 
+tutorCalendar = new VetCalendarView({
+    container: document.querySelector("#tutor-calendar-container"),
+    api: careApi,
+    i18n,
+    viewerRole: "TUTOR",
+    showRefreshButton: false,
+    onSelectAppointment: (reqId, triggerEl) => careDetail.open(reqId, triggerEl)
+});
+
 careDetail = new AppointmentDetailDrawerView({
     drawer: document.querySelector("#care-detail-drawer"),
     backdrop: document.querySelector("#care-detail-backdrop"),
@@ -944,6 +969,7 @@ careDetail = new AppointmentDetailDrawerView({
     onOpenChat: (req) => floatingChat.openForRequest(req.id, req),
     onUpdated: () => {
         loadTutorCareRequests();
+        if (tutorCareViewMode === "calendar") tutorCalendar?.refresh();
         notificationBell?.refresh();
     }
 });
@@ -1042,7 +1068,29 @@ document.querySelectorAll(".care-subtab").forEach((btn) => {
         loadTutorCareRequests();
     });
 });
-document.querySelector("#refresh-tutor-care-btn")?.addEventListener("click", () => loadTutorCareRequests());
+function setTutorCareViewMode(mode) {
+    tutorCareViewMode = mode === "calendar" ? "calendar" : "list";
+    const listWrap = document.querySelector("#tutor-care-list-view");
+    const calWrap = document.querySelector("#tutor-care-calendar-view");
+    const listBtn = document.querySelector("#tutor-care-mode-list");
+    const calBtn = document.querySelector("#tutor-care-mode-calendar");
+    if (listWrap) listWrap.hidden = tutorCareViewMode !== "list";
+    if (calWrap) calWrap.hidden = tutorCareViewMode !== "calendar";
+    listBtn?.classList.toggle("is-active", tutorCareViewMode === "list");
+    listBtn?.setAttribute("aria-pressed", String(tutorCareViewMode === "list"));
+    calBtn?.classList.toggle("is-active", tutorCareViewMode === "calendar");
+    calBtn?.setAttribute("aria-pressed", String(tutorCareViewMode === "calendar"));
+    if (tutorCareViewMode === "calendar") {
+        tutorCalendar?.refresh();
+    }
+}
+
+document.querySelector("#tutor-care-mode-list")?.addEventListener("click", () => setTutorCareViewMode("list"));
+document.querySelector("#tutor-care-mode-calendar")?.addEventListener("click", () => setTutorCareViewMode("calendar"));
+document.querySelector("#refresh-tutor-care-btn")?.addEventListener("click", () => {
+    loadTutorCareRequests();
+    if (tutorCareViewMode === "calendar") tutorCalendar?.refresh();
+});
 
 async function bootstrap() {
     await i18n.init(preferences.get("language"));

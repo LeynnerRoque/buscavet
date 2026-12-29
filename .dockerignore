@@ -1,5 +1,18 @@
+# Ignore everything by default except files required for hermetic multi-stage build
 *
-!target/*-runner
-!target/*-runner.jar
-!target/lib/*
-!target/quarkus-app/*
+!pom.xml
+!.mvn/
+!.mvn/**
+!mvnw
+!src/
+!src/**
+!data/national/buscavet_estabelecimentos.csv
+!data/calibration/reports/calibration_by_municipality.csv
+
+# Explicitly exclude secrets, test artifacts, and IDE metadata
+**/.env
+**/.env.*
+**/client_secret*.json
+**/.DS_Store
+src/test/
+target/

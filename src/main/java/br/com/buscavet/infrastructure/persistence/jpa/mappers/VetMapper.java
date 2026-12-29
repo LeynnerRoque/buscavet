@@ -17,6 +17,7 @@ public class VetMapper {
     public Vet toDomain(VetJpaEntity entity) {
         return new Vet(
                 entity.id,
+                entity.ownerAccountId,
                 entity.crmv,
                 entity.nome,
                 entity.email,
@@ -30,6 +31,7 @@ public class VetMapper {
     public VetJpaEntity toEntity(Vet vet) {
         VetJpaEntity entity = new VetJpaEntity();
         entity.id = vet.id();
+        entity.ownerAccountId = vet.ownerAccountId();
         entity.crmv = vet.crmv();
         entity.nome = vet.nome();
         entity.email = vet.email();

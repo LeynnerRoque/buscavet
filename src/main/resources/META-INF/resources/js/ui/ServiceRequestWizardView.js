@@ -1,7 +1,18 @@
 import { FocusTrap } from "./FocusTrap.js";
 import { GeocodingService } from "../services/GeocodingService.js";
+import { createIcon } from "./Icons.js";
 import { createInlineRatingBadge } from "./StarRatingComponent.js";
 import { formatBrl } from "./CarePricingHelpers.js";
+import {
+    addMonths,
+    buildMonthGrid,
+    formatDateKey,
+    formatIsoDateKeyInTz,
+    formatMonthYearTitle,
+    getDayAvailabilityState,
+    getWeekdayLabels,
+    parseDateKey
+} from "./AppointmentCalendarHelpers.js";
 
 export class ServiceRequestWizardView {
     constructor({ drawer, backdrop, contentEl, closeBtn, api, i18n, getPets, getDefaultPetId, getUserLocation, onQuickAddPet, onRequestCreated, onBeforeOpen }) {
@@ -24,6 +35,13 @@ export class ServiceRequestWizardView {
         this.submitting = false;
         this.availableSlots = [];
         this.slotsLoading = false;
+        this.calendarMonth = new Date();
+        this.calendarLoading = false;
+        this.calendarDaysMap = new Map();
+        this.nextAvailableDate = null;
+        this.nextAvailableSlotIso = null;
+        this.nextAvailableSlotLabel = null;
+        this.travelBufferMinutes = 30;
         this.state = this.createEmptyState();
 
         this.focusTrap = drawer ? new FocusTrap(drawer, { onEscape: () => this.close() }) : null;
@@ -35,19 +53,21 @@ export class ServiceRequestWizardView {
         return this.i18n ? this.i18n.t(key, params) : key;
     }
 
-    createEmptyState() {
-        const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-        const yyyy = tomorrow.getFullYear();
-        const mm = String(tomorrow.getMonth() + 1).padStart(2, "0");
-        const dd = String(tomorrow.getDate()).padStart(2, "0");
+    getLocale() {
+        return this.i18n?.getLanguage?.() || "pt-BR";
+    }
+
+    createEmptyState(initialUrgency = "IMMEDIATE") {
+        const today = new Date();
+        const defaultDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12, 0, 0);
         return {
             petId: "",
             petName: "",
             petSpecies: "DOG",
             specialty: "",
             modality: "CLINIC",
-            urgency: "IMMEDIATE",
-            scheduleDate: `${yyyy}-${mm}-${dd}`,
+            urgency: initialUrgency === "SCHEDULED" ? "SCHEDULED" : "IMMEDIATE",
+            scheduleDate: formatDateKey(defaultDate),
             scheduledAt: "",
             serviceAddress: "",
             serviceRegion: "",
@@ -67,12 +87,18 @@ export class ServiceRequestWizardView {
         return Boolean(this.drawer?.classList.contains("is-open"));
     }
 
-    open(vet, triggerEl = null) {
+    open(vet, triggerEl = null, { initialUrgency = "IMMEDIATE" } = {}) {
         if (!this.drawer || !vet) return;
         this.onBeforeOpen?.();
         this.vet = vet;
         this.step = 1;
-        this.state = this.createEmptyState();
+        this.state = this.createEmptyState(initialUrgency);
+        this.calendarMonth = parseDateKey(this.state.scheduleDate) || new Date();
+        this.calendarDaysMap = new Map();
+        this.availableSlots = [];
+        this.nextAvailableDate = null;
+        this.nextAvailableSlotIso = null;
+        this.nextAvailableSlotLabel = null;
 
         const pets = this.getPets?.() ?? [];
         const defaultPetId = this.getDefaultPetId?.() || "";
@@ -106,14 +132,50 @@ export class ServiceRequestWizardView {
 
     close({ restoreFocus = true } = {}) {
         if (!this.drawer) return;
+        this.focusTrap?.deactivate({ restoreFocus });
+        if (document.activeElement && this.drawer.contains(document.activeElement)) {
+            document.activeElement.blur();
+        }
         this.drawer.classList.remove("is-open");
         this.drawer.setAttribute("aria-hidden", "true");
         this.backdrop?.classList.remove("is-open");
-        this.focusTrap?.deactivate({ restoreFocus });
     }
 
     refreshPets() {
         if (this.isOpen() && this.step === 1) {
+            this.render();
+        }
+    }
+
+    async loadCalendarMonth() {
+        if (!this.vet) return;
+        const { fromDateKey, toDateKey } = buildMonthGrid(
+            this.calendarMonth.getFullYear(),
+            this.calendarMonth.getMonth()
+        );
+        this.calendarLoading = true;
+        this.render();
+        try {
+            const res = await this.api.getCalendarAvailability(
+                this.vet.id,
+                fromDateKey,
+                toDateKey,
+                this.state.modality
+            );
+            this.calendarDaysMap = new Map();
+            (Array.isArray(res?.days) ? res.days : []).forEach((d) => {
+                this.calendarDaysMap.set(d.date, d);
+            });
+            this.nextAvailableSlotIso = res?.nextAvailable?.startIso || null;
+            this.nextAvailableSlotLabel = res?.nextAvailable?.label || null;
+            this.nextAvailableDate = this.nextAvailableSlotIso ? formatIsoDateKeyInTz(this.nextAvailableSlotIso) : null;
+            if (Number.isFinite(res?.travelBufferMinutes) && res.travelBufferMinutes > 0) {
+                this.travelBufferMinutes = res.travelBufferMinutes;
+            }
+        } catch {
+            this.calendarDaysMap = new Map();
+        } finally {
+            this.calendarLoading = false;
             this.render();
         }
     }
@@ -124,7 +186,7 @@ export class ServiceRequestWizardView {
         this.availableSlots = [];
         this.render();
         try {
-            const res = await this.api.getAvailability(this.vet.id, this.state.scheduleDate);
+            const res = await this.api.getAvailability(this.vet.id, this.state.scheduleDate, this.state.modality);
             this.availableSlots = Array.isArray(res?.slots) ? res.slots : [];
         } catch {
             this.availableSlots = [];
@@ -132,6 +194,10 @@ export class ServiceRequestWizardView {
             this.slotsLoading = false;
             this.render();
         }
+    }
+
+    async loadScheduleData() {
+        await Promise.all([this.loadCalendarMonth(), this.loadSlotsForDate()]);
     }
 
     render() {
@@ -198,6 +264,9 @@ export class ServiceRequestWizardView {
             const nextBtn = document.createElement("button");
             nextBtn.type = "button";
             nextBtn.className = "submit-button";
+            if (this.step === 4 && this.state.urgency === "SCHEDULED" && !this.state.scheduledAt) {
+                nextBtn.disabled = true;
+            }
             nextBtn.textContent = this.t("wizard.next");
             nextBtn.addEventListener("click", () => this.goNext());
             footer.append(nextBtn);
@@ -206,7 +275,10 @@ export class ServiceRequestWizardView {
             submitBtn.type = "button";
             submitBtn.className = "submit-button";
             submitBtn.disabled = this.submitting;
-            submitBtn.textContent = this.submitting ? this.t("tutor.sendingRequest") : this.t("wizard.submit");
+            const submitLabel = this.state.urgency === "SCHEDULED"
+                ? this.t("wizard.submitScheduled")
+                : this.t("wizard.submit");
+            submitBtn.textContent = this.submitting ? this.t("tutor.sendingRequest") : submitLabel;
             submitBtn.addEventListener("click", () => this.handleSubmit());
             footer.append(submitBtn);
         }
@@ -364,6 +436,9 @@ export class ServiceRequestWizardView {
         homeBtn.addEventListener("click", () => {
             if (!homeAvailable) return;
             this.state.modality = "HOME_VISIT";
+            this.state.scheduledAt = "";
+            this.availableSlots = [];
+            this.calendarDaysMap = new Map();
             this.state.error = "";
             this.render();
         });
@@ -387,6 +462,9 @@ export class ServiceRequestWizardView {
         clinicBtn.addEventListener("click", () => {
             if (!clinicAvailable) return;
             this.state.modality = "CLINIC";
+            this.state.scheduledAt = "";
+            this.availableSlots = [];
+            this.calendarDaysMap = new Map();
             this.state.error = "";
             this.render();
         });
@@ -525,55 +603,223 @@ export class ServiceRequestWizardView {
         schBtn.addEventListener("click", () => {
             this.state.urgency = "SCHEDULED";
             this.state.error = "";
-            this.loadSlotsForDate();
+            this.loadScheduleData();
         });
 
         list.append(immBtn, schBtn);
         container.append(list);
 
         if (this.state.urgency === "SCHEDULED") {
-            const dateLabel = document.createElement("label");
-            dateLabel.textContent = this.t("wizard.pickDate");
-            const dateInput = document.createElement("input");
-            dateInput.type = "date";
-            dateInput.value = this.state.scheduleDate;
-            dateInput.addEventListener("change", () => {
-                this.state.scheduleDate = dateInput.value;
+            container.append(this.buildInteractiveBookingCalendar());
+            container.append(this.buildSlotPickerSection());
+        }
+    }
+
+    buildInteractiveBookingCalendar() {
+        const box = document.createElement("div");
+        box.className = "wizard-calendar-box";
+
+        if (this.nextAvailableDate && this.nextAvailableSlotIso) {
+            const quickRow = document.createElement("div");
+            quickRow.className = "wizard-next-slot-bar";
+            const quickText = document.createElement("span");
+            quickText.className = "settings-hint";
+            quickText.textContent = this.t("calendar.nextAvailableSummary", {
+                date: this.nextAvailableDate.split("-").reverse().join("/"),
+                time: this.nextAvailableSlotLabel || ""
+            });
+            const jumpBtn = document.createElement("button");
+            jumpBtn.type = "button";
+            jumpBtn.className = "text-button";
+            jumpBtn.textContent = this.t("calendar.useNextAvailable");
+            jumpBtn.addEventListener("click", async () => {
+                this.state.scheduleDate = this.nextAvailableDate;
+                const parsed = parseDateKey(this.nextAvailableDate);
+                if (parsed) this.calendarMonth = parsed;
+                await this.loadSlotsForDate();
+                const matching = this.availableSlots.find((s) => s.startIso === this.nextAvailableSlotIso && s.available);
+                if (matching) {
+                    this.state.scheduledAt = matching.startIso;
+                    this.state.error = "";
+                    this.render();
+                }
+            });
+            quickRow.append(quickText, jumpBtn);
+            box.append(quickRow);
+        }
+
+        const header = document.createElement("div");
+        header.className = "wizard-calendar-head";
+
+        const prevBtn = document.createElement("button");
+        prevBtn.type = "button";
+        prevBtn.className = "icon-button bv-cal-nav-btn";
+        prevBtn.setAttribute("aria-label", this.t("calendar.prevPeriod"));
+        prevBtn.append(createIcon("chevron-left", { size: 15 }));
+        prevBtn.addEventListener("click", () => {
+            this.calendarMonth = addMonths(this.calendarMonth, -1);
+            this.loadCalendarMonth();
+        });
+
+        const monthLabel = document.createElement("strong");
+        monthLabel.className = "wizard-calendar-month-title";
+        monthLabel.textContent = formatMonthYearTitle(this.calendarMonth, this.getLocale());
+
+        const nextBtn = document.createElement("button");
+        nextBtn.type = "button";
+        nextBtn.className = "icon-button bv-cal-nav-btn";
+        nextBtn.setAttribute("aria-label", this.t("calendar.nextPeriod"));
+        nextBtn.append(createIcon("chevron-right", { size: 15 }));
+        nextBtn.addEventListener("click", () => {
+            this.calendarMonth = addMonths(this.calendarMonth, 1);
+            this.loadCalendarMonth();
+        });
+
+        header.append(prevBtn, monthLabel, nextBtn);
+        box.append(header);
+
+        const legend = document.createElement("div");
+        legend.className = "wizard-calendar-legend";
+        [
+            ["is-available", "calendar.dayAvailable"],
+            ["is-partial", "calendar.dayPartial"],
+            ["is-full", "calendar.dayFull"],
+            ["is-closed", "calendar.dayClosed"]
+        ].forEach(([cls, key]) => {
+            const item = document.createElement("span");
+            item.className = "bv-cal-legend-item";
+            const dot = document.createElement("span");
+            dot.className = `wizard-cal-dot ${cls}`;
+            dot.setAttribute("aria-hidden", "true");
+            item.append(dot, document.createTextNode(this.t(key)));
+            legend.append(item);
+        });
+        box.append(legend);
+
+        const weekdaysRow = document.createElement("div");
+        weekdaysRow.className = "wizard-cal-weekdays";
+        getWeekdayLabels(this.getLocale()).forEach((wd) => {
+            const el = document.createElement("span");
+            el.textContent = wd;
+            weekdaysRow.append(el);
+        });
+        box.append(weekdaysRow);
+
+        const grid = document.createElement("div");
+        grid.className = "wizard-cal-grid";
+        const todayKey = formatDateKey(new Date());
+        const { cells } = buildMonthGrid(this.calendarMonth.getFullYear(), this.calendarMonth.getMonth());
+
+        cells.forEach((cell) => {
+            const daySummary = this.calendarDaysMap.get(cell.dateKey);
+            const isPast = cell.dateKey < todayKey;
+            const availState = isPast ? "past" : getDayAvailabilityState(daySummary);
+            const selectable = !isPast && availState !== "closed";
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `wizard-cal-day is-${availState}${cell.inCurrentMonth ? "" : " is-outside"}${cell.dateKey === todayKey ? " is-today" : ""}${cell.dateKey === this.state.scheduleDate ? " is-selected" : ""}`;
+            btn.disabled = !selectable;
+            btn.setAttribute("aria-pressed", String(cell.dateKey === this.state.scheduleDate));
+
+            const num = document.createElement("span");
+            num.textContent = String(cell.dayOfMonth);
+            btn.append(num);
+
+            if (!isPast && daySummary) {
+                const dot = document.createElement("span");
+                dot.className = `wizard-cal-dot is-${availState}`;
+                dot.setAttribute("aria-hidden", "true");
+                btn.append(dot);
+            }
+
+            btn.addEventListener("click", () => {
+                this.state.scheduleDate = cell.dateKey;
                 this.state.scheduledAt = "";
+                this.state.error = "";
                 this.loadSlotsForDate();
             });
-            dateLabel.append(dateInput);
-            container.append(dateLabel);
+            grid.append(btn);
+        });
 
-            const slotsWrap = document.createElement("div");
-            slotsWrap.className = "wizard-slots-grid";
-            if (this.slotsLoading) {
-                const p = document.createElement("p");
-                p.className = "map-caption";
-                p.textContent = this.t("wizard.loadingSlots");
-                slotsWrap.append(p);
-            } else if (this.availableSlots.length === 0) {
-                const p = document.createElement("p");
-                p.className = "map-caption";
-                p.textContent = this.t("wizard.noSlotsForDate");
-                slotsWrap.append(p);
-            } else {
-                this.availableSlots.forEach((slot) => {
-                    const btn = document.createElement("button");
-                    btn.type = "button";
-                    btn.className = `wizard-slot-btn${this.state.scheduledAt === slot.startIso ? " is-selected" : ""}`;
-                    btn.disabled = !slot.available;
-                    btn.textContent = slot.label;
-                    btn.addEventListener("click", () => {
-                        this.state.scheduledAt = slot.startIso;
-                        this.state.error = "";
-                        this.render();
-                    });
-                    slotsWrap.append(btn);
-                });
-            }
-            container.append(slotsWrap);
+        box.append(grid);
+
+        if (this.calendarLoading) {
+            const loadingHint = document.createElement("p");
+            loadingHint.className = "settings-hint";
+            loadingHint.textContent = this.t("calendar.loading");
+            box.append(loadingHint);
         }
+
+        return box;
+    }
+
+    buildSlotPickerSection() {
+        const wrap = document.createElement("div");
+        wrap.className = "wizard-slots-section";
+
+        const heading = document.createElement("p");
+        heading.className = "settings-field-label";
+        const displayDate = this.state.scheduleDate
+            ? this.state.scheduleDate.split("-").reverse().join("/")
+            : "";
+        heading.textContent = this.t("calendar.slotsForDate", { date: displayDate });
+        wrap.append(heading);
+
+        if (this.state.modality === "HOME_VISIT") {
+            const bufferNote = document.createElement("p");
+            bufferNote.className = "settings-hint";
+            bufferNote.textContent = this.t("calendar.homeVisitBufferNote", { minutes: this.travelBufferMinutes });
+            wrap.append(bufferNote);
+        }
+
+        const slotsGrid = document.createElement("div");
+        slotsGrid.className = "wizard-slots-grid";
+        if (this.slotsLoading) {
+            const p = document.createElement("p");
+            p.className = "map-caption";
+            p.textContent = this.t("wizard.loadingSlots");
+            slotsGrid.append(p);
+        } else if (this.availableSlots.length === 0) {
+            const p = document.createElement("p");
+            p.className = "map-caption";
+            p.textContent = this.t("wizard.noSlotsForDate");
+            slotsGrid.append(p);
+        } else {
+            this.availableSlots.forEach((slot) => {
+                const status = String(slot.status || (slot.available ? "AVAILABLE" : "OCCUPIED")).toUpperCase();
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = `wizard-slot-btn is-slot-${status.toLowerCase()}${this.state.scheduledAt === slot.startIso ? " is-selected" : ""}`;
+                btn.disabled = !slot.available;
+
+                const timeSpan = document.createElement("strong");
+                timeSpan.textContent = slot.label;
+
+                const stateSpan = document.createElement("span");
+                stateSpan.className = "wizard-slot-state";
+                if (status === "AVAILABLE") {
+                    stateSpan.textContent = this.t("calendar.slotAvailable");
+                } else if (status === "BLOCKED") {
+                    stateSpan.textContent = this.t("calendar.slotBlocked");
+                } else if (status === "PAST") {
+                    stateSpan.textContent = this.t("calendar.slotPast");
+                } else {
+                    stateSpan.textContent = this.t("calendar.slotOccupied");
+                }
+
+                btn.append(timeSpan, stateSpan);
+                btn.addEventListener("click", () => {
+                    if (!slot.available) return;
+                    this.state.scheduledAt = slot.startIso;
+                    this.state.error = "";
+                    this.render();
+                });
+                slotsGrid.append(btn);
+            });
+        }
+        wrap.append(slotsGrid);
+        return wrap;
     }
 
     renderStepDescription(container) {
@@ -667,6 +913,13 @@ export class ServiceRequestWizardView {
             dl.append(row);
         });
         container.append(dl);
+
+        if (this.state.urgency === "SCHEDULED") {
+            const policyNote = document.createElement("p");
+            policyNote.className = "settings-hint";
+            policyNote.textContent = this.t("calendar.reviewSchedulePolicyNote");
+            container.append(policyNote);
+        }
     }
 
     goNext() {
@@ -697,8 +950,8 @@ export class ServiceRequestWizardView {
             return;
         }
         this.step += 1;
-        if (this.step === 4 && this.state.urgency === "SCHEDULED" && this.availableSlots.length === 0) {
-            this.loadSlotsForDate();
+        if (this.step === 4 && this.state.urgency === "SCHEDULED" && this.calendarDaysMap.size === 0) {
+            this.loadScheduleData();
             return;
         }
         this.render();
@@ -735,6 +988,14 @@ export class ServiceRequestWizardView {
             this.onRequestCreated?.(created);
         } catch (err) {
             this.state.error = err.message || this.t("tutor.requestSentError");
+            if (err.status === 409 && this.state.urgency === "SCHEDULED") {
+                // Slot was taken concurrently -> return to calendar step and refresh live availability
+                this.state.scheduledAt = "";
+                this.step = 4;
+                this.submitting = false;
+                await this.loadScheduleData();
+                return;
+            }
         } finally {
             this.submitting = false;
             if (this.isOpen()) this.render();

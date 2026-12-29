@@ -22,8 +22,12 @@ public class EmailOutboxService {
 
     private static final Set<NotificationType> EMAIL_ELIGIBLE_TYPES = EnumSet.of(
             NotificationType.NEW_REQUEST,
+            NotificationType.SCHEDULE_REQUESTED,
             NotificationType.REQUEST_ACCEPTED,
             NotificationType.REQUEST_SCHEDULED,
+            NotificationType.SCHEDULE_CONFIRMED,
+            NotificationType.SCHEDULE_DECLINED_BY_VET,
+            NotificationType.SCHEDULE_EXPIRED,
             NotificationType.REQUEST_REJECTED,
             NotificationType.REQUEST_CANCELLED,
             NotificationType.SERVICE_COMPLETED,

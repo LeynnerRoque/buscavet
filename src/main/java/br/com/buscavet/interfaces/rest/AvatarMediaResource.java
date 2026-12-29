@@ -1,6 +1,8 @@
 package br.com.buscavet.interfaces.rest;
 
+import br.com.buscavet.application.service.PhotoUrlValidator;
 import br.com.buscavet.application.service.SessionAuthenticationService;
+import br.com.buscavet.domain.model.enums.ServiceRequestStatus;
 import br.com.buscavet.domain.model.templates.Pet;
 import br.com.buscavet.domain.model.templates.ServiceRequestItem;
 import br.com.buscavet.domain.model.templates.TutorProfile;
@@ -103,12 +105,14 @@ public class AvatarMediaResource {
             return buildImageResponse(ownPet.photoUrl(), ifNoneMatch, true);
         }
 
-        // Allow veterinarian who has a service request involving this pet
+        // Allow veterinarian only when there is an open (PENDING) or accepted service request involving this pet
         VetProfile vetProfile = vetProfileRepository.findByAccountId(callerId).orElse(null);
         if (vetProfile != null) {
             List<ServiceRequestItem> vetReqs = requestRepository.findByVetProfileId(vetProfile.id());
             for (ServiceRequestItem req : vetReqs) {
-                if (req.petId() != null && req.petId().equals(petId) && req.tutorAccountId() != null) {
+                if (req.petId() != null && req.petId().equals(petId)
+                        && req.tutorAccountId() != null
+                        && allowsPrivateAvatarAccess(req)) {
                     Pet sharedPet = petRepository.findByIdAndTutorAccountId(petId, req.tutorAccountId()).orElse(null);
                     if (sharedPet != null) {
                         return buildImageResponse(sharedPet.photoUrl(), ifNoneMatch, true);
@@ -125,7 +129,16 @@ public class AvatarMediaResource {
             return false;
         }
         return requestRepository.findByVetProfileId(vetProfile.id()).stream()
-                .anyMatch(r -> r.tutorAccountId() != null && r.tutorAccountId().equals(tutorAccountId));
+                .anyMatch(r -> r.tutorAccountId() != null
+                        && r.tutorAccountId().equals(tutorAccountId)
+                        && allowsPrivateAvatarAccess(r));
+    }
+
+    private static boolean allowsPrivateAvatarAccess(ServiceRequestItem req) {
+        if (req == null) {
+            return false;
+        }
+        return req.status() == ServiceRequestStatus.PENDING || req.hasConfirmedVetAcceptance();
     }
 
     private Response buildImageResponse(String rawPhotoUrl, String ifNoneMatch, boolean isPrivate) {
@@ -134,7 +147,13 @@ public class AvatarMediaResource {
         }
         String trimmed = rawPhotoUrl.trim();
         if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-            return Response.temporaryRedirect(URI.create(trimmed)).build();
+            if (!PhotoUrlValidator.isTrustedOidcAvatarUrl(trimmed)) {
+                throw new NotFoundException("Foto externa não autorizada.");
+            }
+            return Response.temporaryRedirect(URI.create(trimmed))
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header("Referrer-Policy", "no-referrer")
+                    .build();
         }
         if (!trimmed.startsWith("data:")) {
             throw new NotFoundException("Foto inválida.");
@@ -170,11 +189,15 @@ public class AvatarMediaResource {
         } catch (IllegalArgumentException ex) {
             throw new NotFoundException("Foto corrompida.");
         }
+        if (!PhotoUrlValidator.matchesMagicBytes(mime, bytes)) {
+            throw new NotFoundException("Foto inválida.");
+        }
 
         return Response.ok(bytes, mime)
                 .tag(etag)
                 .cacheControl(cc)
                 .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
                 .build();
     }
 }

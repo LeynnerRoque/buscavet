@@ -19,7 +19,8 @@ import java.time.Instant;
                 @Index(name = "idx_vsr_vet_profile", columnList = "vet_profile_id"),
                 @Index(name = "idx_vsr_tutor_account", columnList = "tutor_account_id"),
                 @Index(name = "idx_vsr_status", columnList = "status"),
-                @Index(name = "idx_vsr_scheduled_at", columnList = "scheduled_at")
+                @Index(name = "idx_vsr_scheduled_at", columnList = "scheduled_at"),
+                @Index(name = "idx_vsr_status_decline_deadline", columnList = "status,decline_deadline")
         }
 )
 public class ServiceRequestEntity {
@@ -96,8 +97,20 @@ public class ServiceRequestEntity {
     @Column(name = "duration_minutes")
     public Integer durationMinutes;
 
+    @Column(name = "accepted_at")
+    public Instant acceptedAt;
+
+    @Column(name = "decline_deadline")
+    public Instant declineDeadline;
+
     @Column(name = "confirmed_at")
     public Instant confirmedAt;
+
+    @Column(name = "declined_at")
+    public Instant declinedAt;
+
+    @Column(name = "decline_reason", length = 400)
+    public String declineReason;
 
     @Column(name = "started_at")
     public Instant startedAt;

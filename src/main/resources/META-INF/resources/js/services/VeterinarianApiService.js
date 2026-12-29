@@ -17,6 +17,7 @@ export class VeterinarianApiService {
     async createVeterinarian(payload) {
         const response = await fetch(MapConfig.apiBaseUrl, {
             method: "POST",
+            credentials: "include",
             headers: {
                 Accept: "application/json",
                 "Content-Type": "application/json"

@@ -395,10 +395,12 @@ function initAuthModal() {
     let selectedRole = "TUTOR";
     let lastTrigger = openBtn;
 
-    const getAuthHeaders = () => {
-        const token = window.localStorage.getItem(TOKEN_KEY);
-        return token ? { Authorization: `Bearer ${token}` } : {};
-    };
+    // Purge any legacy client-stored token (session now relies strictly on HttpOnly cookie)
+    try {
+        window.localStorage.removeItem(TOKEN_KEY);
+    } catch {
+        // Ignore storage restrictions
+    }
 
     const resolveDestinationForUser = (user, preferredRole = selectedRole) => {
         const roles = Array.isArray(user?.roles) ? user.roles : [];
@@ -581,7 +583,10 @@ function initAuthModal() {
 
             const res = await fetch(endpoint, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-BuscaVet-Client": "web"
+                },
                 credentials: "include",
                 body: JSON.stringify(body)
             });
@@ -611,9 +616,7 @@ function initAuthModal() {
                 return;
             }
 
-            if (data.token) {
-                window.localStorage.setItem(TOKEN_KEY, data.token);
-            }
+            window.localStorage.removeItem(TOKEN_KEY);
             window.location.assign(selectedRole === "VETERINARIAN" ? "/vet-home.html" : "/user-home.html");
         } catch {
             msgEl.textContent = i18n.t("auth.connectionError");

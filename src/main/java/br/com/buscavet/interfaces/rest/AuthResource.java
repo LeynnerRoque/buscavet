@@ -10,6 +10,7 @@ import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
 import br.com.buscavet.application.service.AuthService;
 import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.domain.model.enums.AccountRole;
+import br.com.buscavet.infrastructure.security.ClientIpResolver;
 import io.quarkus.oidc.OidcSession;
 import io.quarkus.oidc.Tenant;
 import io.quarkus.oidc.UserInfo;
@@ -45,6 +46,7 @@ public class AuthResource {
 
     private final AuthService authService;
     private final SessionAuthenticationService sessionAuth;
+    private final ClientIpResolver clientIpResolver;
     private final Instance<OidcSession> oidcSessionInstance;
     private final String cookieName;
     private final boolean cookieSecure;
@@ -56,11 +58,13 @@ public class AuthResource {
     public AuthResource(
             AuthService authService,
             SessionAuthenticationService sessionAuth,
+            ClientIpResolver clientIpResolver,
             Instance<OidcSession> oidcSessionInstance,
             @ConfigProperty(name = "buscavet.auth.cookie-name", defaultValue = "BUSCAVET_SESSION") String cookieName,
             @ConfigProperty(name = "buscavet.auth.cookie-secure", defaultValue = "false") boolean cookieSecure) {
         this.authService = authService;
         this.sessionAuth = sessionAuth;
+        this.clientIpResolver = clientIpResolver;
         this.oidcSessionInstance = oidcSessionInstance;
         this.cookieName = cookieName;
         this.cookieSecure = cookieSecure;
@@ -69,9 +73,15 @@ public class AuthResource {
     @POST
     @Path("/register")
     @Consumes(MediaType.APPLICATION_JSON)
-    public Response register(RegisterRequest request) {
-        AuthResponse res = authService.register(request);
-        return okWithSessionCookie(res);
+    public Response register(
+            RegisterRequest request,
+            @HeaderParam("X-Forwarded-For") String forwardedFor,
+            @HeaderParam("X-BuscaVet-Client") String clientType,
+            @HeaderParam("Sec-Fetch-Mode") String secFetchMode,
+            @Context RoutingContext routingContext) {
+        String clientOrigin = clientIpResolver.resolve(routingContext, forwardedFor);
+        AuthResponse res = authService.register(request, clientOrigin);
+        return okWithSessionCookie(res, isBrowserWebClient(clientType, secFetchMode));
     }
 
     @POST
@@ -80,10 +90,12 @@ public class AuthResource {
     public Response login(
             LoginRequest request,
             @HeaderParam("X-Forwarded-For") String forwardedFor,
+            @HeaderParam("X-BuscaVet-Client") String clientType,
+            @HeaderParam("Sec-Fetch-Mode") String secFetchMode,
             @Context RoutingContext routingContext) {
-        String clientOrigin = resolveClientOrigin(forwardedFor, routingContext);
+        String clientOrigin = clientIpResolver.resolve(routingContext, forwardedFor);
         AuthResponse res = authService.login(request, clientOrigin);
-        return okWithSessionCookie(res);
+        return okWithSessionCookie(res, isBrowserWebClient(clientType, secFetchMode));
     }
 
     @POST
@@ -91,7 +103,9 @@ public class AuthResource {
     @Consumes(MediaType.APPLICATION_JSON)
     public Response exchangeOidc(
             OidcExchangeRequest request,
-            @CookieParam(OIDC_STATE_COOKIE) String stateCookie) {
+            @CookieParam(OIDC_STATE_COOKIE) String stateCookie,
+            @HeaderParam("X-BuscaVet-Client") String clientType,
+            @HeaderParam("Sec-Fetch-Mode") String secFetchMode) {
         if (request == null || request.idToken() == null || request.idToken().isBlank()) {
             throw new NotAuthorizedException("ID Token OIDC válido é obrigatório.", Response.status(Response.Status.UNAUTHORIZED).build());
         }
@@ -104,7 +118,7 @@ public class AuthResource {
             }
         }
         AuthResponse res = authService.exchangeOidcIdToken(request);
-        return okWithSessionCookie(res);
+        return okWithSessionCookie(res, isBrowserWebClient(clientType, secFetchMode));
     }
 
     @GET
@@ -251,23 +265,14 @@ public class AuthResource {
         return isTutor ? "/user-home.html" : "/vet-home.html";
     }
 
-    private String resolveClientOrigin(String forwardedFor, RoutingContext routingContext) {
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            String first = forwardedFor.split(",")[0].trim();
-            if (!first.isBlank()) {
-                return first;
-            }
+    private static boolean isBrowserWebClient(String clientType, String secFetchMode) {
+        if (clientType != null && "web".equalsIgnoreCase(clientType.trim())) {
+            return true;
         }
-        if (routingContext != null && routingContext.request() != null && routingContext.request().remoteAddress() != null) {
-            String host = routingContext.request().remoteAddress().host();
-            if (host != null && !host.isBlank()) {
-                return host;
-            }
-        }
-        return "unknown";
+        return secFetchMode != null && !secFetchMode.isBlank();
     }
 
-    private Response okWithSessionCookie(AuthResponse res) {
+    private Response okWithSessionCookie(AuthResponse res, boolean omitBodyToken) {
         NewCookie cookie = new NewCookie.Builder(cookieName)
                 .value(res.token())
                 .path("/")
@@ -275,6 +280,11 @@ public class AuthResource {
                 .secure(cookieSecure)
                 .sameSite(NewCookie.SameSite.LAX)
                 .build();
-        return Response.ok(res).cookie(cookie).build();
+        AuthResponse body = omitBodyToken ? new AuthResponse(null, res.user()) : res;
+        return Response.ok(body)
+                .cookie(cookie)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
     }
 }
