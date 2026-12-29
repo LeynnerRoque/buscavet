@@ -4,9 +4,6 @@ WORKDIR /project
 
 # Copia descritores Maven primeiro para aproveitar cache de dependências
 COPY pom.xml ./
-COPY .mvn ./.mvn
-COPY mvn ./
-RUN chmod +x ./mvn
 
 # Copia código-fonte e datasets nacionais necessários ao empacotamento
 COPY src ./src
@@ -14,7 +11,7 @@ COPY data/national/buscavet_estabelecimentos.csv ./data/national/buscavet_estabe
 COPY data/calibration/reports/calibration_by_municipality.csv ./data/calibration/reports/calibration_by_municipality.csv
 
 # Empacota o Quarkus fast-jar em modo batch (testes executados no CI)
-RUN ./mvnw -B package -DskipTests
+RUN mvn -B package -DskipTests
 
 # Estágio 2: Runtime mínimo com usuário não-root (UID 185)
 FROM eclipse-temurin:21-jre
