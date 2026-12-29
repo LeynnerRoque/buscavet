@@ -5,8 +5,8 @@ WORKDIR /project
 # Copia descritores Maven primeiro para aproveitar cache de dependências
 COPY pom.xml ./
 COPY .mvn ./.mvn
-COPY mvnw ./
-RUN chmod +x ./mvnw
+COPY mvn ./
+RUN chmod +x ./mvn
 
 # Copia código-fonte e datasets nacionais necessários ao empacotamento
 COPY src ./src
