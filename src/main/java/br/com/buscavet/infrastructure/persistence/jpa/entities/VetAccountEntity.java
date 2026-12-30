@@ -48,4 +48,7 @@ public class VetAccountEntity {
 
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
+
+    @Column(name = "credentials_version", nullable = false, columnDefinition = "BIGINT NOT NULL DEFAULT 1")
+    public long credentialsVersion = 1L;
 }

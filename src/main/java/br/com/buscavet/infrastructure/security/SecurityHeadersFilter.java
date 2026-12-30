@@ -49,8 +49,17 @@ public class SecurityHeadersFilter {
     void applyHeaders(HttpServerResponse response, String path) {
         setIfAbsent(response, "X-Content-Type-Options", "nosniff");
         setIfAbsent(response, "X-Frame-Options", "DENY");
-        setIfAbsent(response, "Referrer-Policy", "strict-origin-when-cross-origin");
         setIfAbsent(response, "Permissions-Policy", PERMISSIONS_POLICY);
+
+        boolean isPasswordRecoveryPath = path != null
+                && (path.startsWith("/api/auth/password/") || "/reset-password.html".equals(path));
+        if (isPasswordRecoveryPath) {
+            response.putHeader("Referrer-Policy", "no-referrer");
+            response.putHeader("Cache-Control", "no-store");
+            response.putHeader("Pragma", "no-cache");
+        } else {
+            setIfAbsent(response, "Referrer-Policy", "strict-origin-when-cross-origin");
+        }
 
         boolean isSwaggerUi = path != null && path.startsWith("/q/swagger-ui");
         if (!isSwaggerUi) {

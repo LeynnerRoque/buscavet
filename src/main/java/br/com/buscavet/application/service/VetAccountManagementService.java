@@ -148,20 +148,7 @@ public class VetAccountManagementService {
         );
 
         VetProfile saved = profileRepository.save(toSave);
-        accountRepository.findById(accountId).ifPresent(acc -> accountRepository.save(new VetAccount(
-                acc.id(),
-                acc.email(),
-                acc.fullName(),
-                acc.passwordHash(),
-                acc.provider(),
-                acc.providerSubject(),
-                validatedPhoto,
-                acc.roles(),
-                acc.privacyNoticeAcceptedAt(),
-                acc.marketingConsent(),
-                acc.marketingConsentUpdatedAt(),
-                acc.createdAt()
-        )));
+        accountRepository.updateAccountPhotoUrl(accountId, validatedPhoto);
         return VetProfileResponse.fromDomain(saved, null);
     }
 

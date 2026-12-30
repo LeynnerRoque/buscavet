@@ -94,4 +94,25 @@ public final class AuthDtos {
             String token,
             AuthUserResponse user
     ) {}
+
+    public record ForgotPasswordRequest(
+            @JsonProperty("email") String email
+    ) {}
+
+    public record ValidateResetTokenRequest(
+            @JsonProperty("token") String token
+    ) {}
+
+    public record ResetPasswordRequest(
+            @JsonProperty("token") String token,
+            @JsonProperty("newPassword") String newPassword
+    ) {}
+
+    public record GenericAuthMessageResponse(
+            String message
+    ) {}
+
+    public record ValidateResetTokenResponse(
+            boolean valid
+    ) {}
 }

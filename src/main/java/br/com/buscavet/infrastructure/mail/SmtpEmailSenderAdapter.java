@@ -28,6 +28,9 @@ public class SmtpEmailSenderAdapter implements EmailSender {
     @ConfigProperty(name = "buscavet.mail.from", defaultValue = "no-reply@buscavet.com.br")
     String fromAddress;
 
+    @ConfigProperty(name = "buscavet.mail.reply-to", defaultValue = "")
+    String replyToAddress;
+
     @ConfigProperty(name = "quarkus.mailer.host", defaultValue = "smtp.gmail.com")
     String host;
 
@@ -39,6 +42,15 @@ public class SmtpEmailSenderAdapter implements EmailSender {
 
     @ConfigProperty(name = "quarkus.mailer.password", defaultValue = "")
     String password;
+
+    @ConfigProperty(name = "buscavet.mail.smtp.connect-timeout-ms", defaultValue = "10000")
+    int connectTimeoutMs = 10000;
+
+    @ConfigProperty(name = "buscavet.mail.smtp.read-timeout-ms", defaultValue = "15000")
+    int readTimeoutMs = 15000;
+
+    @ConfigProperty(name = "buscavet.mail.smtp.write-timeout-ms", defaultValue = "15000")
+    int writeTimeoutMs = 15000;
 
     @Override
     public void send(EmailMessage message) {
@@ -56,27 +68,7 @@ public class SmtpEmailSenderAdapter implements EmailSender {
         });
 
         try {
-            MimeMessage mimeMessage = new MimeMessage(session);
-            mimeMessage.setFrom(new InternetAddress(fromAddress));
-            mimeMessage.setRecipients(Message.RecipientType.TO, InternetAddress.parse(message.to(), false));
-            mimeMessage.setSubject(message.subject(), StandardCharsets.UTF_8.name());
-
-            boolean hasHtml = message.htmlBody() != null && !message.htmlBody().isBlank();
-            if (hasHtml) {
-                MimeMultipart multipart = new MimeMultipart("alternative");
-
-                MimeBodyPart textPart = new MimeBodyPart();
-                textPart.setText(message.textBody() != null ? message.textBody() : "", StandardCharsets.UTF_8.name());
-                multipart.addBodyPart(textPart);
-
-                MimeBodyPart htmlPart = new MimeBodyPart();
-                htmlPart.setContent(message.htmlBody(), "text/html; charset=UTF-8");
-                multipart.addBodyPart(htmlPart);
-
-                mimeMessage.setContent(multipart);
-            } else {
-                mimeMessage.setText(message.textBody() != null ? message.textBody() : "", StandardCharsets.UTF_8.name());
-            }
+            MimeMessage mimeMessage = buildMimeMessage(session, message);
 
             log.info("MAIL_SEND_ATTEMPT idempotencyKey={} recipientHash={} host={} port={}",
                     message.idempotencyKey(), hashRecipientForLog(message.to()), host, port);
@@ -84,6 +76,34 @@ public class SmtpEmailSenderAdapter implements EmailSender {
         } catch (MessagingException e) {
             throw new IllegalStateException("Failed to send email (idempotencyKey=" + message.idempotencyKey() + ")", e);
         }
+    }
+
+    MimeMessage buildMimeMessage(Session session, EmailMessage message) throws MessagingException {
+        MimeMessage mimeMessage = new MimeMessage(session);
+        mimeMessage.setFrom(new InternetAddress(fromAddress));
+        if (replyToAddress != null && !replyToAddress.isBlank()) {
+            mimeMessage.setReplyTo(InternetAddress.parse(replyToAddress.trim(), false));
+        }
+        mimeMessage.setRecipients(Message.RecipientType.TO, InternetAddress.parse(message.to(), false));
+        mimeMessage.setSubject(message.subject(), StandardCharsets.UTF_8.name());
+
+        boolean hasHtml = message.htmlBody() != null && !message.htmlBody().isBlank();
+        if (hasHtml) {
+            MimeMultipart multipart = new MimeMultipart("alternative");
+
+            MimeBodyPart textPart = new MimeBodyPart();
+            textPart.setText(message.textBody() != null ? message.textBody() : "", StandardCharsets.UTF_8.name());
+            multipart.addBodyPart(textPart);
+
+            MimeBodyPart htmlPart = new MimeBodyPart();
+            htmlPart.setContent(message.htmlBody(), "text/html; charset=UTF-8");
+            multipart.addBodyPart(htmlPart);
+
+            mimeMessage.setContent(multipart);
+        } else {
+            mimeMessage.setText(message.textBody() != null ? message.textBody() : "", StandardCharsets.UTF_8.name());
+        }
+        return mimeMessage;
     }
 
     Properties buildSmtpProperties() {
@@ -94,10 +114,17 @@ public class SmtpEmailSenderAdapter implements EmailSender {
         props.put("mail.smtp.ssl.checkserveridentity", "true");
         props.put("mail.smtp.host", host);
         props.put("mail.smtp.port", String.valueOf(port));
-        props.put("mail.smtp.connectiontimeout", "10000");
-        props.put("mail.smtp.timeout", "15000");
-        props.put("mail.smtp.writetimeout", "15000");
+        props.put("mail.smtp.connectiontimeout", String.valueOf(clampTimeout(connectTimeoutMs, 10000)));
+        props.put("mail.smtp.timeout", String.valueOf(clampTimeout(readTimeoutMs, 15000)));
+        props.put("mail.smtp.writetimeout", String.valueOf(clampTimeout(writeTimeoutMs, 15000)));
         return props;
+    }
+
+    private static int clampTimeout(int configured, int fallback) {
+        if (configured <= 0) {
+            return fallback;
+        }
+        return Math.max(1000, Math.min(60000, configured));
     }
 
     static String hashRecipientForLog(String email) {

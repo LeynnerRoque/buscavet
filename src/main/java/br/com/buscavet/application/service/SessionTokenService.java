@@ -71,27 +71,36 @@ public class SessionTokenService {
      * Never includes the secret value in exception messages or logs.
      */
     public static byte[] validateSecret(String secret, boolean productionMode) {
+        return validateSecret(secret, productionMode, "BUSCAVET_JWT_SECRET");
+    }
+
+    /**
+     * Validates cryptographic strength for a named secret environment variable.
+     * Never includes the secret value in exception messages or logs.
+     */
+    public static byte[] validateSecret(String secret, boolean productionMode, String envVarName) {
+        String label = (envVarName == null || envVarName.isBlank()) ? "BUSCAVET_JWT_SECRET" : envVarName.trim();
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
-                    "BUSCAVET_JWT_SECRET não configurado. Defina uma chave criptográfica forte antes de iniciar a aplicação.");
+                    label + " não configurado. Defina uma chave criptográfica forte antes de iniciar a aplicação.");
         }
         String trimmed = secret.trim();
         byte[] bytes = trimmed.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < MIN_SECRET_BYTES) {
             throw new IllegalStateException(
-                    "BUSCAVET_JWT_SECRET inválido: a chave deve ter no mínimo 32 bytes (256 bits).");
+                    label + " inválido: a chave deve ter no mínimo 32 bytes (256 bits).");
         }
         long distinctChars = trimmed.chars().distinct().count();
         if (distinctChars < MIN_DISTINCT_CHARS) {
             throw new IllegalStateException(
-                    "BUSCAVET_JWT_SECRET inválido: entropia insuficiente para assinatura HMAC-SHA256.");
+                    label + " inválido: entropia insuficiente para chave criptográfica.");
         }
         if (productionMode) {
             String lower = trimmed.toLowerCase(Locale.ROOT);
             for (String forbidden : FORBIDDEN_PROD_PATTERNS) {
                 if (lower.contains(forbidden)) {
                     throw new IllegalStateException(
-                            "BUSCAVET_JWT_SECRET inválido para produção: chave padrão ou placeholder não permitida.");
+                            label + " inválido para produção: chave padrão ou placeholder não permitida.");
                 }
             }
         }
@@ -106,11 +115,16 @@ public class SessionTokenService {
     }
 
     public String issueToken(Long accountId, String email) {
+        return issueToken(accountId, email, 1L);
+    }
+
+    public String issueToken(Long accountId, String email, long credentialsVersion) {
         long expiresAt = Instant.now(clock).getEpochSecond() + ttlSeconds;
         String sessionId = UUID.randomUUID().toString();
+        long safeVersion = Math.max(1L, credentialsVersion);
         String emailB64 = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(email.getBytes(StandardCharsets.UTF_8));
-        String payload = accountId + ":" + emailB64 + ":" + expiresAt + ":" + sessionId;
+        String payload = accountId + ":" + emailB64 + ":" + expiresAt + ":" + sessionId + ":" + safeVersion;
         String payloadB64 = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String signature = sign(payloadB64);
@@ -169,7 +183,7 @@ public class SessionTokenService {
         try {
             String decoded = new String(Base64.getUrlDecoder().decode(payloadB64), StandardCharsets.UTF_8);
             String[] fields = decoded.split(":");
-            if (fields.length != 3 && fields.length != 4) {
+            if (fields.length < 3 || fields.length > 5) {
                 return Optional.empty();
             }
             Long accountId = Long.parseLong(fields[0]);
@@ -179,10 +193,17 @@ public class SessionTokenService {
             if (enforceExpiration && Instant.now(clock).getEpochSecond() > expiresAtEpoch) {
                 return Optional.empty();
             }
-            String sessionId = fields.length == 4 && !fields[3].isBlank()
+            String sessionId = fields.length >= 4 && !fields[3].isBlank()
                     ? fields[3]
                     : "legacy:" + sha256Hex(token.trim());
-            return Optional.of(new VerifiedSession(accountId, email, sessionId, expiresAt));
+            long credentialsVersion = 1L;
+            if (fields.length == 5) {
+                credentialsVersion = Long.parseLong(fields[4]);
+                if (credentialsVersion < 1L) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.of(new VerifiedSession(accountId, email, sessionId, expiresAt, credentialsVersion));
         } catch (Exception ex) {
             return Optional.empty();
         }
