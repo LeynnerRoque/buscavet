@@ -69,4 +69,7 @@ public class EmailOutboxEntity extends PanacheEntityBase {
 
     @Column(name = "sent_at")
     public Instant sentAt;
+
+    @Column(name = "expires_at")
+    public Instant expiresAt;
 }

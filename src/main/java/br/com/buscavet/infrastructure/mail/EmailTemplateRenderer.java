@@ -1,8 +1,14 @@
 package br.com.buscavet.infrastructure.mail;
 
 import br.com.buscavet.domain.model.templates.EmailMessage;
+import io.quarkus.runtime.configuration.ConfigUtils;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
 
 @ApplicationScoped
 public class EmailTemplateRenderer {
@@ -66,14 +72,59 @@ public class EmailTemplateRenderer {
             </html>
             """;
 
-    @ConfigProperty(name = "buscavet.app.base-url", defaultValue = "https://buscavet-vsb9.onrender.com")
-    String baseUrl;
+    private final String normalizedBaseUrl;
+
+    @Inject
+    public EmailTemplateRenderer(
+            @ConfigProperty(name = "buscavet.app.base-url") String baseUrl) {
+        this(baseUrl, isProductionProfile());
+    }
+
+    public EmailTemplateRenderer(String baseUrl, boolean productionMode) {
+        this.normalizedBaseUrl = validateAndNormalizeBaseUrl(baseUrl, productionMode);
+    }
+
+    private static boolean isProductionProfile() {
+        List<String> profiles = ConfigUtils.getProfiles();
+        return profiles.contains("prod") || (!profiles.contains("dev") && !profiles.contains("test"));
+    }
+
+    /**
+     * Validates that the configured public base URL is well-formed, free of credentials,
+     * and strictly HTTPS in production (never derived from untrusted Host headers).
+     */
+    public static String validateAndNormalizeBaseUrl(String raw, boolean productionMode) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException("BUSCAVET_APP_BASE_URL não configurada.");
+        }
+        String trimmed = raw.trim().replaceAll("/+$", "");
+        URI uri;
+        try {
+            uri = URI.create(trimmed);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalStateException("BUSCAVET_APP_BASE_URL inválida.", ex);
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!"https".equals(scheme) && !"http".equals(scheme)) {
+            throw new IllegalStateException("BUSCAVET_APP_BASE_URL deve utilizar esquema http ou https.");
+        }
+        if (productionMode && !"https".equals(scheme)) {
+            throw new IllegalStateException("BUSCAVET_APP_BASE_URL deve utilizar HTTPS em produção.");
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank() || uri.getUserInfo() != null) {
+            throw new IllegalStateException("BUSCAVET_APP_BASE_URL deve possuir host válido e sem credenciais.");
+        }
+        return trimmed;
+    }
+
+    public String getNormalizedBaseUrl() {
+        return normalizedBaseUrl;
+    }
 
     public EmailMessage welcomeAccount(Long accountId, String email, String fullName) {
         String safeName = (fullName == null || fullName.isBlank()) ? "utilizador" : fullName.trim();
         String key = "WELCOME_ACCOUNT:" + accountId;
         String subject = "Bem-vindo ao BuscaVet";
-        String normalizedBase = normalizeBaseUrl(baseUrl);
         String textBody = """
                 Olá, %s!
 
@@ -81,7 +132,7 @@ public class EmailTemplateRenderer {
                 Aceda à plataforma em: %s
 
                 Equipa BuscaVet
-                """.formatted(safeName, normalizedBase);
+                """.formatted(safeName, normalizedBaseUrl);
 
         String htmlBody = renderTemplate(
                 subject,
@@ -91,7 +142,7 @@ public class EmailTemplateRenderer {
                 "Olá, " + safeName + "!",
                 "A sua conta no BuscaVet foi criada com sucesso. Encontre clínicas e profissionais na sua região de forma simples.",
                 "Abrir BuscaVet",
-                normalizedBase
+                normalizedBaseUrl
         );
 
         return new EmailMessage(key, email, subject, textBody, htmlBody);
@@ -107,10 +158,9 @@ public class EmailTemplateRenderer {
         String key = "NOTIFICATION:" + notificationId;
         String safeTitle = (title == null || title.isBlank()) ? "Notificação BuscaVet" : title.trim();
         String safeMessage = message == null ? "" : message.trim();
-        String normalizedBase = normalizeBaseUrl(baseUrl);
         String link = referenceRequestId != null
-                ? normalizedBase + "/?requestId=" + referenceRequestId
-                : normalizedBase;
+                ? normalizedBaseUrl + "/?requestId=" + referenceRequestId
+                : normalizedBaseUrl;
 
         String subject = "BuscaVet — " + safeTitle;
         String textBody = """
@@ -121,9 +171,9 @@ public class EmailTemplateRenderer {
                 Ver detalhes: %s
                 """.formatted(safeTitle, safeMessage, link);
 
-        boolean isVetContext = safeTitle.toLowerCase().contains("crmv")
-                || safeTitle.toLowerCase().contains("veterin")
-                || safeMessage.toLowerCase().contains("solicita");
+        boolean isVetContext = safeTitle.toLowerCase(Locale.ROOT).contains("crmv")
+                || safeTitle.toLowerCase(Locale.ROOT).contains("veterin")
+                || safeMessage.toLowerCase(Locale.ROOT).contains("solicita");
         String imagePath = isVetContext ? VET_IMAGE_PATH : TUTOR_IMAGE_PATH;
         String imageAlt = isVetContext
                 ? "Veterinário gerenciando solicitações no BuscaVet"
@@ -143,6 +193,91 @@ public class EmailTemplateRenderer {
         return new EmailMessage(key, email, subject, textBody, htmlBody);
     }
 
+    public EmailMessage passwordReset(
+            Long resetTokenId,
+            String email,
+            String fullName,
+            String rawToken,
+            long ttlMinutes
+    ) {
+        String safeName = (fullName == null || fullName.isBlank()) ? "usuário" : fullName.trim();
+        long validMinutes = Math.max(1L, ttlMinutes);
+        String key = "PASSWORD_RESET:" + resetTokenId;
+        String resetLink = normalizedBaseUrl + "/reset-password.html?token=" + rawToken;
+        String subject = "BuscaVet — Redefinição de senha";
+
+        String textBody = """
+                Olá, %s!
+
+                Recebemos uma solicitação para redefinir a senha da sua conta no BuscaVet.
+
+                Para criar uma nova senha, acesse o link abaixo (válido por %d minutos e de uso único):
+                %s
+
+                Se você não solicitou esta redefinição, ignore este e-mail com segurança. Sua senha atual permanecerá inalterada.
+
+                Equipe BuscaVet
+                """.formatted(safeName, validMinutes, resetLink);
+
+        String bodyParagraph = "Recebemos uma solicitação para redefinir a senha da sua conta no BuscaVet. "
+                + "Use o botão abaixo para cadastrar uma nova senha. Este link é de uso único e expira em "
+                + validMinutes + " minutos. "
+                + "Caso você não tenha feito esta solicitação, basta ignorar esta mensagem — nenhuma alteração será realizada.";
+
+        String htmlBody = renderTemplate(
+                subject,
+                HERO_IMAGE_PATH,
+                "BuscaVet — Segurança da conta",
+                "Segurança da conta",
+                "Redefinição de senha",
+                bodyParagraph,
+                "Redefinir minha senha",
+                resetLink
+        );
+
+        return new EmailMessage(key, email, subject, textBody, htmlBody);
+    }
+
+    public EmailMessage passwordChanged(
+            Long accountId,
+            Long resetTokenId,
+            String email,
+            String fullName
+    ) {
+        String safeName = (fullName == null || fullName.isBlank()) ? "usuário" : fullName.trim();
+        String key = "PASSWORD_CHANGED:" + accountId + ":" + resetTokenId;
+        String subject = "BuscaVet — Sua senha foi alterada";
+
+        String textBody = """
+                Olá, %s!
+
+                Confirmamos que a senha da sua conta no BuscaVet foi redefinida com sucesso.
+                Por segurança, todas as sessões anteriores foram encerradas. Faça login novamente utilizando sua nova senha.
+
+                Se você não reconhece esta alteração, solicite imediatamente uma nova recuperação de senha em:
+                %s
+
+                Equipe BuscaVet
+                """.formatted(safeName, normalizedBaseUrl);
+
+        String bodyParagraph = "Confirmamos que a senha da sua conta no BuscaVet foi alterada com sucesso. "
+                + "Por segurança, todas as sessões anteriores foram encerradas e será necessário entrar novamente com a nova senha. "
+                + "Se você não reconhece esta ação, solicite imediatamente uma nova recuperação de senha.";
+
+        String htmlBody = renderTemplate(
+                subject,
+                HERO_IMAGE_PATH,
+                "BuscaVet — Confirmação de alteração de senha",
+                "Segurança da conta",
+                "Senha alterada com sucesso",
+                bodyParagraph,
+                "Acessar o BuscaVet",
+                normalizedBaseUrl
+        );
+
+        return new EmailMessage(key, email, subject, textBody, htmlBody);
+    }
+
     private String renderTemplate(
             String title,
             String imagePath,
@@ -153,7 +288,7 @@ public class EmailTemplateRenderer {
             String ctaLabel,
             String ctaUrl
     ) {
-        String imageUrl = normalizeBaseUrl(baseUrl) + imagePath;
+        String imageUrl = normalizedBaseUrl + imagePath;
         return BASE_HTML
                 .replace("{{TITLE}}", escapeHtml(title))
                 .replace("{{IMAGE_URL}}", escapeHtml(imageUrl))
@@ -163,13 +298,6 @@ public class EmailTemplateRenderer {
                 .replace("{{BODY_PARAGRAPH}}", escapeHtml(bodyParagraph))
                 .replace("{{CTA_LABEL}}", escapeHtml(ctaLabel))
                 .replace("{{CTA_URL}}", escapeHtml(ctaUrl));
-    }
-
-    private String normalizeBaseUrl(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return "https://buscavet-vsb9.onrender.com";
-        }
-        return raw.trim().replaceAll("/+$", "");
     }
 
     private String escapeHtml(String value) {

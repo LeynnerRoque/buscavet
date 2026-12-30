@@ -222,7 +222,7 @@ public class AuthService {
         }
     }
 
-    private static void validatePasswordStrength(String password) {
+    public static void validatePasswordStrength(String password) {
         if (password.length() < MIN_PASSWORD_LENGTH) {
             throw new BadRequestException("A senha deve ter pelo menos " + MIN_PASSWORD_LENGTH + " caracteres.");
         }
@@ -374,7 +374,8 @@ public class AuthService {
                         existing.privacyNoticeAcceptedAt(),
                         existing.marketingConsent(),
                         existing.marketingConsentUpdatedAt(),
-                        existing.createdAt()));
+                        existing.createdAt(),
+                        existing.credentialsVersion()));
                 syncImportedPhotoToProfiles(account, importedPicture);
             } else {
                 account = existing;
@@ -416,7 +417,8 @@ public class AuthService {
                         existing.privacyNoticeAcceptedAt(),
                         existing.marketingConsent(),
                         existing.marketingConsentUpdatedAt(),
-                        existing.createdAt()));
+                        existing.createdAt(),
+                        existing.credentialsVersion()));
                 if (isBlank(existing.photoUrl()) && importedPicture != null) {
                     syncImportedPhotoToProfiles(account, importedPicture);
                 }
@@ -483,19 +485,16 @@ public class AuthService {
         boolean marketing = request.marketingConsent() != null ? request.marketingConsent()
                 : account.marketingConsent();
 
-        VetAccount saved = accountRepository.save(new VetAccount(
+        Set<AccountRole> immutableRoles = Set.copyOf(updatedRoles);
+        Instant nextMarketingAt = request.marketingConsent() != null ? now : account.marketingConsentUpdatedAt();
+        accountRepository.updateAccountRolesAndConsent(
                 account.id(),
-                account.email(),
-                account.fullName(),
-                account.passwordHash(),
-                account.provider(),
-                account.providerSubject(),
-                account.photoUrl(),
-                Set.copyOf(updatedRoles),
+                immutableRoles,
                 privacyAt,
                 marketing,
-                request.marketingConsent() != null ? now : account.marketingConsentUpdatedAt(),
-                account.createdAt()));
+                nextMarketingAt
+        );
+        VetAccount saved = requireAccount(account.id());
 
         if (roleToAdd == AccountRole.TUTOR && tutorProfileRepository.findByAccountId(saved.id()).isEmpty()) {
             tutorProfileRepository.save(new TutorProfile(
@@ -537,8 +536,17 @@ public class AuthService {
         return account;
     }
 
+    public long getCredentialsVersion(Long accountId) {
+        if (accountId == null) {
+            return -1L;
+        }
+        return accountRepository.findById(accountId)
+                .map(VetAccount::credentialsVersion)
+                .orElse(-1L);
+    }
+
     private AuthResponse buildAuthResponse(VetAccount account) {
-        String token = tokenService.issueToken(account.id(), account.email());
+        String token = tokenService.issueToken(account.id(), account.email(), account.credentialsVersion());
         return new AuthResponse(token, toAuthUserResponse(account));
     }
 

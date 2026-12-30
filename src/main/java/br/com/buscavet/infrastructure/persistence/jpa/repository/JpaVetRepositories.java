@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @ApplicationScoped
 public class JpaVetRepositories implements VetAccountRepository, VetProfileRepository, ServiceRequestRepository {
@@ -78,12 +79,108 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
             entity.marketingConsent = account.marketingConsent();
             entity.marketingConsentUpdatedAt = account.marketingConsentUpdatedAt();
             entity.createdAt = account.createdAt();
+            long incomingVersion = account.credentialsVersion() <= 0L ? 1L : account.credentialsVersion();
+            if (account.id() != null && entity.id != null) {
+                entity.credentialsVersion = Math.max(entity.credentialsVersion, incomingVersion);
+            } else {
+                entity.credentialsVersion = incomingVersion;
+            }
             accountRepo.persist(entity);
             accountRepo.flush();
             return toAccount(entity);
         } catch (Exception e) {
             throw new IllegalStateException("Erro ao persistir conta de usuário", e);
         }
+    }
+
+    @Override
+    public int updatePasswordAndIncrementCredentialsVersion(Long accountId, String newPasswordHash) {
+        if (accountId == null || newPasswordHash == null || newPasswordHash.isBlank()) {
+            return 0;
+        }
+        int updated = accountRepo.update(
+                "passwordHash = ?1, credentialsVersion = credentialsVersion + 1 where id = ?2 and upper(provider) = 'EMAIL' and passwordHash is not null",
+                newPasswordHash,
+                accountId
+        );
+        if (updated > 0) {
+            VetAccountEntity managed = accountRepo.findById(accountId);
+            if (managed != null) {
+                accountRepo.getEntityManager().refresh(managed);
+            }
+        }
+        return updated;
+    }
+
+    @Override
+    public int updateAccountProfileMetadata(
+            Long accountId,
+            String fullName,
+            String photoUrl,
+            boolean marketingConsent,
+            Instant marketingConsentUpdatedAt
+    ) {
+        if (accountId == null) {
+            return 0;
+        }
+        int updated = accountRepo.update(
+                "fullName = ?1, photoUrl = ?2, marketingConsent = ?3, marketingConsentUpdatedAt = ?4 where id = ?5",
+                fullName,
+                photoUrl,
+                marketingConsent,
+                marketingConsentUpdatedAt,
+                accountId
+        );
+        if (updated > 0) {
+            VetAccountEntity managed = accountRepo.findById(accountId);
+            if (managed != null) {
+                accountRepo.getEntityManager().refresh(managed);
+            }
+        }
+        return updated;
+    }
+
+    @Override
+    public int updateAccountPhotoUrl(Long accountId, String photoUrl) {
+        if (accountId == null) {
+            return 0;
+        }
+        int updated = accountRepo.update("photoUrl = ?1 where id = ?2", photoUrl, accountId);
+        if (updated > 0) {
+            VetAccountEntity managed = accountRepo.findById(accountId);
+            if (managed != null) {
+                accountRepo.getEntityManager().refresh(managed);
+            }
+        }
+        return updated;
+    }
+
+    @Override
+    public int updateAccountRolesAndConsent(
+            Long accountId,
+            Set<AccountRole> roles,
+            Instant privacyNoticeAcceptedAt,
+            boolean marketingConsent,
+            Instant marketingConsentUpdatedAt
+    ) {
+        if (accountId == null) {
+            return 0;
+        }
+        int updated = accountRepo.update(
+                "roles = ?1, privacyNoticeAcceptedAt = ?2, marketingConsent = ?3, marketingConsentUpdatedAt = ?4 where id = ?5",
+                AccountRole.serializeRoles(roles),
+                privacyNoticeAcceptedAt,
+                marketingConsent,
+                marketingConsentUpdatedAt,
+                accountId
+        );
+        if (updated > 0) {
+            VetAccountEntity managed = accountRepo.findById(accountId);
+            if (managed != null) {
+                accountRepo.getEntityManager().refresh(managed);
+            }
+        }
+        return updated;
     }
 
     @Override
@@ -271,7 +368,8 @@ public class JpaVetRepositories implements VetAccountRepository, VetProfileRepos
                 e.privacyNoticeAcceptedAt,
                 Boolean.TRUE.equals(e.marketingConsent),
                 e.marketingConsentUpdatedAt,
-                e.createdAt);
+                e.createdAt,
+                e.credentialsVersion <= 0L ? 1L : e.credentialsVersion);
     }
 
     private VetProfile toProfile(VetProfileEntity e) {

@@ -1,7 +1,7 @@
 import { EstablishmentApiService } from "./services/EstablishmentApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261230-auth1";
+import { I18nService } from "./i18n/I18nService.js?v=20261230-auth2";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
@@ -382,7 +382,16 @@ function initAuthModal() {
     const legalNoteEl = document.querySelector("#auth-legal-note");
     const switchPrefixEl = document.querySelector("#auth-switch-prefix");
     const openEmailBtn = document.querySelector("#open-email-auth-form");
+    const rolePickerEl = modal?.querySelector(".auth-role-picker");
+    const switchRowEl = modal?.querySelector(".auth-switch-row");
+    const providersEl = modal?.querySelector(".auth-providers");
     const emailForm = document.querySelector("#email-auth-form");
+    const forgotRowEl = document.querySelector("#auth-forgot-row");
+    const openForgotBtn = document.querySelector("#open-forgot-password");
+    const forgotForm = document.querySelector("#forgot-password-form");
+    const forgotEmailInput = document.querySelector("#forgot-email");
+    const submitForgotBtn = document.querySelector("#submit-forgot-password");
+    const backToLoginBtn = document.querySelector("#back-to-login");
     const nameGroup = document.querySelector("#email-name-group");
     const tutorExtraFields = document.querySelector("#tutor-extra-fields");
     const privacyCheckbox = document.querySelector("#auth-privacy-accept");
@@ -393,8 +402,15 @@ function initAuthModal() {
     const roleButtons = modal ? [...modal.querySelectorAll("[data-auth-role]")] : [];
 
     let isLoginMode = false;
+    let isRecoveryMode = false;
     let selectedRole = "TUTOR";
     let lastTrigger = openBtn;
+
+    const setModalMessage = (text, { isSuccess = false } = {}) => {
+        if (!msgEl) return;
+        msgEl.textContent = text || "";
+        msgEl.classList.toggle("is-success", Boolean(isSuccess && text));
+    };
 
     // Purge any legacy client-stored token (session now relies strictly on HttpOnly cookie)
     try {
@@ -422,14 +438,31 @@ function initAuthModal() {
             btn.setAttribute("aria-checked", String(active));
         });
 
+        if (rolePickerEl) rolePickerEl.hidden = isRecoveryMode;
+        if (switchRowEl) switchRowEl.hidden = isRecoveryMode;
+        if (providersEl) providersEl.hidden = isRecoveryMode;
+        if (forgotForm) forgotForm.hidden = !isRecoveryMode;
+        if (isRecoveryMode && emailForm) {
+            emailForm.hidden = true;
+        }
+        if (forgotRowEl) {
+            forgotRowEl.hidden = !isLoginMode || isRecoveryMode;
+        }
+
         if (eyebrowEl) {
-            eyebrowEl.textContent = i18n.t(isTutor ? "auth.eyebrowTutor" : "auth.eyebrowVet");
+            eyebrowEl.textContent = isRecoveryMode
+                ? i18n.t("auth.recovery.eyebrow")
+                : i18n.t(isTutor ? "auth.eyebrowTutor" : "auth.eyebrowVet");
         }
         if (titleEl) {
-            const key = isLoginMode
-                ? (isTutor ? "auth.loginTitleTutor" : "auth.loginTitleVet")
-                : (isTutor ? "auth.registerTitleTutor" : "auth.registerTitleVet");
-            titleEl.textContent = i18n.t(key);
+            if (isRecoveryMode) {
+                titleEl.textContent = i18n.t("auth.recovery.title");
+            } else {
+                const key = isLoginMode
+                    ? (isTutor ? "auth.loginTitleTutor" : "auth.loginTitleVet")
+                    : (isTutor ? "auth.registerTitleTutor" : "auth.registerTitleVet");
+                titleEl.textContent = i18n.t(key);
+            }
         }
         if (roleHintEl) {
             roleHintEl.textContent = i18n.t(isTutor ? "auth.roleHintTutor" : "auth.roleHintVet");
@@ -465,39 +498,54 @@ function initAuthModal() {
         if (emailLabel) emailLabel.textContent = `${providerPrefix} ${i18n.t("auth.providerEmailWord")}`;
     };
 
-    const openModal = async ({ role = "TUTOR", trigger = openBtn, loginMode = false, initialMessage = "" } = {}) => {
-        isLoginMode = Boolean(loginMode);
+    const openModal = async ({ role = "TUTOR", trigger = openBtn, loginMode = false, recoveryMode = false, showEmailForm = false, initialMessage = "", initialMessageSuccess = false } = {}) => {
+        isRecoveryMode = Boolean(recoveryMode);
+        isLoginMode = isRecoveryMode ? true : Boolean(loginMode);
         selectedRole = role === "VETERINARIAN" ? "VETERINARIAN" : "TUTOR";
         lastTrigger = trigger || openBtn;
         let mismatchNotice = initialMessage || "";
-        try {
-            const me = await fetch("/api/auth/me", {
-                credentials: "include"
-            });
-            if (me.ok) {
-                const user = await me.json();
-                const roles = Array.isArray(user?.roles) ? user.roles : [];
-                if (roles.includes(selectedRole)) {
-                    window.location.assign(resolveDestinationForUser(user, selectedRole));
-                    return;
+        let noticeSuccess = Boolean(initialMessageSuccess);
+        if (!isRecoveryMode) {
+            try {
+                const me = await fetch("/api/auth/me", {
+                    credentials: "include"
+                });
+                if (me.ok) {
+                    const user = await me.json();
+                    const roles = Array.isArray(user?.roles) ? user.roles : [];
+                    if (roles.includes(selectedRole)) {
+                        window.location.assign(resolveDestinationForUser(user, selectedRole));
+                        return;
+                    }
+                    mismatchNotice = selectedRole === "VETERINARIAN"
+                        ? "Você está conectado em uma conta apenas de Tutor. Para acessar o Portal do Veterinário, entre com uma conta de Veterinário."
+                        : "Você está conectado em uma conta apenas de Veterinário. Para acessar a Área do Tutor, entre com uma conta de Tutor.";
+                    noticeSuccess = false;
                 }
-                mismatchNotice = selectedRole === "VETERINARIAN"
-                    ? "Você está conectado em uma conta apenas de Tutor. Para acessar o Portal do Veterinário, entre com uma conta de Veterinário."
-                    : "Você está conectado em uma conta apenas de Veterinário. Para acessar a Área do Tutor, entre com uma conta de Tutor.";
+            } catch {
+                // Opens modal if unauthenticated
             }
-        } catch {
-            // Opens modal if unauthenticated
         }
-        msgEl.textContent = mismatchNotice;
+        setModalMessage(mismatchNotice, { isSuccess: noticeSuccess });
+        if (emailForm) {
+            emailForm.hidden = isRecoveryMode || !showEmailForm;
+        }
         syncLabels();
         modal.hidden = false;
         backdrop.hidden = false;
         document.body.classList.add("drawer-open");
-        closeBtn?.focus();
+        if (isRecoveryMode && forgotEmailInput) {
+            forgotEmailInput.focus();
+        } else if (showEmailForm) {
+            document.querySelector("#auth-email")?.focus();
+        } else {
+            closeBtn?.focus();
+        }
     };
 
     const closeModal = () => {
         if (modal.hidden) return;
+        isRecoveryMode = false;
         modal.hidden = true;
         backdrop.hidden = true;
         document.body.classList.remove("drawer-open");
@@ -522,15 +570,94 @@ function initAuthModal() {
     roleButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
             selectedRole = btn.dataset.authRole === "VETERINARIAN" ? "VETERINARIAN" : "TUTOR";
-            msgEl.textContent = "";
+            setModalMessage("");
             syncLabels();
         });
     });
 
     toggleModeBtn?.addEventListener("click", () => {
+        isRecoveryMode = false;
         isLoginMode = !isLoginMode;
-        msgEl.textContent = "";
+        setModalMessage("");
         syncLabels();
+    });
+
+    openForgotBtn?.addEventListener("click", () => {
+        isRecoveryMode = true;
+        setModalMessage("");
+        const currentEmail = document.querySelector("#auth-email")?.value?.trim() || "";
+        if (forgotEmailInput && currentEmail && !forgotEmailInput.value) {
+            forgotEmailInput.value = currentEmail;
+        }
+        syncLabels();
+        forgotEmailInput?.focus();
+    });
+
+    backToLoginBtn?.addEventListener("click", () => {
+        isRecoveryMode = false;
+        isLoginMode = true;
+        setModalMessage("");
+        if (emailForm) emailForm.hidden = false;
+        syncLabels();
+        document.querySelector("#auth-email")?.focus();
+    });
+
+    forgotForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        setModalMessage("");
+
+        const email = forgotEmailInput?.value?.trim() || "";
+        if (!email) {
+            setModalMessage(i18n.t("auth.recovery.invalidEmail"));
+            forgotEmailInput?.focus();
+            return;
+        }
+
+        const originalLabel = submitForgotBtn?.textContent || i18n.t("auth.recovery.submit");
+        if (submitForgotBtn) {
+            submitForgotBtn.disabled = true;
+            submitForgotBtn.textContent = i18n.t("auth.recovery.submitting");
+        }
+
+        try {
+            const res = await fetch("/api/auth/password/forgot", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-BuscaVet-Client": "web"
+                },
+                credentials: "include",
+                body: JSON.stringify({ email })
+            });
+
+            const rawText = await res.text();
+            let data = {};
+            if (rawText) {
+                try {
+                    data = JSON.parse(rawText);
+                } catch {
+                    data = { message: rawText };
+                }
+            }
+
+            if (res.status === 429) {
+                setModalMessage(data.message || i18n.t("auth.recovery.rateLimited"));
+                return;
+            }
+            if (!res.ok) {
+                setModalMessage(data.message || i18n.t("auth.recovery.invalidEmail"));
+                return;
+            }
+
+            setModalMessage(i18n.t("auth.recovery.genericSuccess"), { isSuccess: true });
+        } catch {
+            setModalMessage(i18n.t("auth.connectionError"));
+        } finally {
+            if (submitForgotBtn) {
+                submitForgotBtn.disabled = false;
+                submitForgotBtn.textContent = originalLabel;
+            }
+        }
     });
 
     openEmailBtn?.addEventListener("click", () => {
@@ -553,7 +680,7 @@ function initAuthModal() {
 
     emailForm?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        msgEl.textContent = "";
+        setModalMessage("");
 
         const email = document.querySelector("#auth-email")?.value?.trim() || "";
         const password = passwordInput?.value || "";
@@ -645,23 +772,38 @@ function initAuthModal() {
         })
         .catch(() => {});
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("authRequired") === "1" || params.get("authError")) {
-        const requestedRole = params.get("role") === "VETERINARIAN" ? "VETERINARIAN" : "TUTOR";
-        let initialMessage = "";
-        if (params.get("authError") === "role_mismatch") {
-            initialMessage = requestedRole === "VETERINARIAN"
-                ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
-                : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
-        } else if (params.get("authError") === "oidc_account_conflict") {
-            initialMessage = i18n.t("auth.oidcConflictError");
-        } else if (params.get("authError")) {
-            initialMessage = i18n.t("auth.oidcGenericError");
+    const handleUrlAuthTriggers = () => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("openRecovery") === "1") {
+            openModal({ role: "TUTOR", loginMode: true, recoveryMode: true });
+        } else if (params.get("openLogin") === "1") {
+            const requestedRole = params.get("role") === "VETERINARIAN" ? "VETERINARIAN" : "TUTOR";
+            const isResetDone = params.get("passwordReset") === "1";
+            const initialMessage = isResetDone ? i18n.t("auth.recovery.resetDoneNotice") : "";
+            openModal({
+                role: requestedRole,
+                loginMode: true,
+                showEmailForm: true,
+                initialMessage,
+                initialMessageSuccess: isResetDone
+            });
+        } else if (params.get("authRequired") === "1" || params.get("authError")) {
+            const requestedRole = params.get("role") === "VETERINARIAN" ? "VETERINARIAN" : "TUTOR";
+            let initialMessage = "";
+            if (params.get("authError") === "role_mismatch") {
+                initialMessage = requestedRole === "VETERINARIAN"
+                    ? "Esta conta está cadastrada apenas como Tutor e não tem acesso ao Portal do Veterinário. Selecione 'Sou Tutor' para entrar."
+                    : "Esta conta está cadastrada apenas como Veterinário e não tem acesso à Área do Tutor. Selecione 'Sou Veterinário' para entrar.";
+            } else if (params.get("authError") === "oidc_account_conflict") {
+                initialMessage = i18n.t("auth.oidcConflictError");
+            } else if (params.get("authError")) {
+                initialMessage = i18n.t("auth.oidcGenericError");
+            }
+            openModal({ role: requestedRole, loginMode: params.get("authError") === "role_mismatch", initialMessage });
         }
-        openModal({ role: requestedRole, loginMode: params.get("authError") === "role_mismatch", initialMessage });
-    }
+    };
 
-    return { openModal };
+    return { openModal, handleUrlAuthTriggers };
 }
 
 settingsDrawer = new SettingsDrawerView({
@@ -761,5 +903,6 @@ if (footerYearEl) {
 
 (async () => {
     await i18n.init(preferences.get("language"));
+    authModalController?.handleUrlAuthTriggers();
     locateAndLoad();
 })();

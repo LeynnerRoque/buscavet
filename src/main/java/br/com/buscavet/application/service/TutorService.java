@@ -89,20 +89,13 @@ public class TutorService {
                 now
         ));
 
-        accountRepository.save(new VetAccount(
+        accountRepository.updateAccountProfileMetadata(
                 account.id(),
-                account.email(),
                 fullName,
-                account.passwordHash(),
-                account.provider(),
-                account.providerSubject(),
                 photoUrl,
-                account.roles(),
-                account.privacyNoticeAcceptedAt(),
                 nextMarketing,
-                nextMarketingAt,
-                account.createdAt()
-        ));
+                nextMarketingAt
+        );
 
         long petCount = petRepository.countByTutorAccountId(account.id());
         log.info("TUTOR_PROFILE_UPDATED accountId={}", account.id());

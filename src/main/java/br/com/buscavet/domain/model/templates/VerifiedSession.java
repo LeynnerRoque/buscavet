@@ -9,5 +9,10 @@ public record VerifiedSession(
         Long accountId,
         String email,
         String sessionId,
-        Instant expiresAt
-) {}
+        Instant expiresAt,
+        long credentialsVersion
+) {
+    public VerifiedSession(Long accountId, String email, String sessionId, Instant expiresAt) {
+        this(accountId, email, sessionId, expiresAt, 1L);
+    }
+}

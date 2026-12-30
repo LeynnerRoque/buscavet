@@ -41,10 +41,12 @@ public class SessionAuthenticationService {
         }
 
         if (bearerToken != null && cookie != null) {
-            VerifiedSession bearerSession = tokenService.verify(bearerToken)
-                    .orElseThrow(() -> unauthorized("Token Bearer inválido, expirado ou revogado."));
-            VerifiedSession cookieSession = tokenService.verify(cookie)
-                    .orElseThrow(() -> unauthorized("Cookie de sessão inválido, expirado ou revogado."));
+            VerifiedSession bearerSession = verifyActiveCredentials(
+                    tokenService.verify(bearerToken)
+                            .orElseThrow(() -> unauthorized("Token Bearer inválido, expirado ou revogado.")));
+            VerifiedSession cookieSession = verifyActiveCredentials(
+                    tokenService.verify(cookie)
+                            .orElseThrow(() -> unauthorized("Cookie de sessão inválido, expirado ou revogado.")));
             if (!bearerSession.accountId().equals(cookieSession.accountId())) {
                 log.warn("AUTH_CREDENTIAL_CONFLICT reason=cookie_and_bearer_identity_mismatch");
                 throw unauthorized("Credenciais conflitantes entre cookie e Authorization Bearer.");
@@ -53,9 +55,19 @@ public class SessionAuthenticationService {
         }
 
         String raw = bearerToken != null ? bearerToken : cookie;
-        VerifiedSession session = tokenService.verify(raw)
-                .orElseThrow(() -> unauthorized("Sessão inválida, expirada ou revogada."));
+        VerifiedSession session = verifyActiveCredentials(
+                tokenService.verify(raw)
+                        .orElseThrow(() -> unauthorized("Sessão inválida, expirada ou revogada.")));
         return Optional.of(session);
+    }
+
+    private VerifiedSession verifyActiveCredentials(VerifiedSession session) {
+        long currentVersion = authService.getCredentialsVersion(session.accountId());
+        if (currentVersion < 1L || session.credentialsVersion() != currentVersion) {
+            log.warn("AUTH_SESSION_INVALIDATED accountId={} reason=credentials_version_mismatch", session.accountId());
+            throw unauthorized("Sessão invalidada após atualização de credenciais. Faça login novamente.");
+        }
+        return session;
     }
 
     public Long requireAccountId(String authorizationHeader, String cookieToken) {

@@ -1023,6 +1023,250 @@ body {
     border-color: var(--border-hover);
 }
 
+/* Recuperação de senha no modal e página /reset-password.html */
+.auth-forgot-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: -2px;
+    margin-bottom: 4px;
+}
+
+.auth-forgot-row[hidden],
+.auth-recovery-form[hidden],
+.auth-role-picker[hidden],
+.auth-switch-row[hidden],
+.auth-providers[hidden] {
+    display: none;
+}
+
+.auth-forgot-link {
+    font-size: calc(12.5px * var(--font-scale));
+    font-weight: 600;
+}
+
+.auth-recovery-form {
+    border-top: 0;
+    margin-top: 10px;
+    padding-top: 0;
+    gap: 10px;
+}
+
+.auth-recovery-intro {
+    margin: 0 0 4px;
+    line-height: 1.5;
+}
+
+.auth-recovery-actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.auth-recovery-back-btn {
+    width: 100%;
+    justify-content: center;
+}
+
+.auth-recovery-note {
+    margin: 6px 0 0;
+    line-height: 1.45;
+}
+
+.reset-page-body {
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+}
+
+.reset-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+
+.reset-home-link {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.reset-page-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 16px 56px;
+}
+
+.reset-card {
+    width: min(460px, 100%);
+    padding: 32px 28px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--surface);
+    box-shadow: var(--shadow-panel);
+}
+
+.reset-state[hidden] {
+    display: none;
+}
+
+.reset-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 12px 0 14px;
+    background: var(--green-tint);
+    color: var(--green-on-surface);
+}
+
+.reset-card-icon.is-warning {
+    background: var(--status-pending-bg);
+    color: var(--status-pending-fg);
+}
+
+.reset-card-icon.is-success {
+    background: var(--status-confirmed-bg);
+    color: var(--status-confirmed-fg);
+}
+
+.reset-card-title {
+    margin: 0 0 8px;
+    font: 800 calc(22px * var(--font-scale))/1.25 "Manrope", sans-serif;
+    letter-spacing: -0.5px;
+    color: var(--text-primary);
+}
+
+.reset-card-desc {
+    margin: 0 0 20px;
+    line-height: 1.55;
+}
+
+.reset-form {
+    display: grid;
+    gap: 14px;
+}
+
+.reset-field-group {
+    display: grid;
+    gap: 6px;
+}
+
+.reset-field-group label {
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.reset-password-field-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.reset-password-field-wrap input {
+    width: 100%;
+    padding-right: 44px;
+}
+
+.reset-toggle-visibility {
+    position: absolute;
+    right: 6px;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.reset-toggle-visibility:hover,
+.reset-toggle-visibility:focus-visible {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+}
+
+.reset-requirements-list {
+    list-style: none;
+    margin: -2px 0 2px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    display: grid;
+    gap: 6px;
+}
+
+.reset-req-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: calc(12.5px * var(--font-scale));
+    color: var(--muted);
+    transition: color 0.15s ease;
+}
+
+.reset-req-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: transparent;
+}
+
+.reset-req-item.is-met {
+    color: var(--green-on-surface);
+    font-weight: 600;
+}
+
+.reset-req-item.is-met .reset-req-icon {
+    background: var(--green-tint);
+    border-color: var(--green-on-surface);
+    color: var(--green-on-surface);
+}
+
+.reset-submit-btn {
+    width: 100%;
+    margin-top: 4px;
+}
+
+.reset-state-actions {
+    display: grid;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.reset-action-link {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.reset-secondary-link {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
 /* Detalhes do atendimento: seções planas separadas por hairline (sem caixas empilhadas) */
 .care-detail-header {
     padding-bottom: 14px;

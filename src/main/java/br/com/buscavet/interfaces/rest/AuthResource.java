@@ -3,11 +3,17 @@ package br.com.buscavet.interfaces.rest;
 import br.com.buscavet.application.dto.AuthDtos.AuthResponse;
 import br.com.buscavet.application.dto.AuthDtos.AuthUserResponse;
 import br.com.buscavet.application.dto.AuthDtos.EnableRoleRequest;
+import br.com.buscavet.application.dto.AuthDtos.ForgotPasswordRequest;
+import br.com.buscavet.application.dto.AuthDtos.GenericAuthMessageResponse;
 import br.com.buscavet.application.dto.AuthDtos.LoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.OidcExchangeRequest;
 import br.com.buscavet.application.dto.AuthDtos.OidcLoginRequest;
 import br.com.buscavet.application.dto.AuthDtos.RegisterRequest;
+import br.com.buscavet.application.dto.AuthDtos.ResetPasswordRequest;
+import br.com.buscavet.application.dto.AuthDtos.ValidateResetTokenRequest;
+import br.com.buscavet.application.dto.AuthDtos.ValidateResetTokenResponse;
 import br.com.buscavet.application.service.AuthService;
+import br.com.buscavet.application.service.PasswordRecoveryService;
 import br.com.buscavet.application.service.SessionAuthenticationService;
 import br.com.buscavet.domain.model.enums.AccountRole;
 import br.com.buscavet.infrastructure.security.ClientIpResolver;
@@ -45,6 +51,7 @@ public class AuthResource {
     public static final String OIDC_STATE_COOKIE = "BUSCAVET_OIDC_STATE";
 
     private final AuthService authService;
+    private final PasswordRecoveryService passwordRecoveryService;
     private final SessionAuthenticationService sessionAuth;
     private final ClientIpResolver clientIpResolver;
     private final Instance<OidcSession> oidcSessionInstance;
@@ -57,12 +64,14 @@ public class AuthResource {
     @Inject
     public AuthResource(
             AuthService authService,
+            PasswordRecoveryService passwordRecoveryService,
             SessionAuthenticationService sessionAuth,
             ClientIpResolver clientIpResolver,
             Instance<OidcSession> oidcSessionInstance,
             @ConfigProperty(name = "buscavet.auth.cookie-name", defaultValue = "BUSCAVET_SESSION") String cookieName,
             @ConfigProperty(name = "buscavet.auth.cookie-secure", defaultValue = "false") boolean cookieSecure) {
         this.authService = authService;
+        this.passwordRecoveryService = passwordRecoveryService;
         this.sessionAuth = sessionAuth;
         this.clientIpResolver = clientIpResolver;
         this.oidcSessionInstance = oidcSessionInstance;
@@ -96,6 +105,60 @@ public class AuthResource {
         String clientOrigin = clientIpResolver.resolve(routingContext, forwardedFor);
         AuthResponse res = authService.login(request, clientOrigin);
         return okWithSessionCookie(res, isBrowserWebClient(clientType, secFetchMode));
+    }
+
+    @POST
+    @Path("/password/forgot")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response forgotPassword(
+            ForgotPasswordRequest request,
+            @HeaderParam("X-Forwarded-For") String forwardedFor,
+            @Context RoutingContext routingContext) {
+        String clientIp = clientIpResolver.resolve(routingContext, forwardedFor);
+        GenericAuthMessageResponse res = passwordRecoveryService.requestPasswordRecovery(request, clientIp);
+        return Response.ok(res)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
+    }
+
+    @POST
+    @Path("/password/validate-reset-token")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response validateResetToken(
+            ValidateResetTokenRequest request,
+            @HeaderParam("X-Forwarded-For") String forwardedFor,
+            @Context RoutingContext routingContext) {
+        String clientIp = clientIpResolver.resolve(routingContext, forwardedFor);
+        ValidateResetTokenResponse res = passwordRecoveryService.validateResetToken(request, clientIp);
+        return Response.ok(res)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
+    }
+
+    @POST
+    @Path("/password/reset")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response resetPassword(
+            ResetPasswordRequest request,
+            @HeaderParam("X-Forwarded-For") String forwardedFor,
+            @Context RoutingContext routingContext) {
+        String clientIp = clientIpResolver.resolve(routingContext, forwardedFor);
+        GenericAuthMessageResponse res = passwordRecoveryService.resetPassword(request, clientIp);
+        NewCookie clearSession = new NewCookie.Builder(cookieName)
+                .value("")
+                .path("/")
+                .maxAge(0)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(NewCookie.SameSite.LAX)
+                .build();
+        return Response.ok(res)
+                .cookie(clearSession)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
     }
 
     @POST
