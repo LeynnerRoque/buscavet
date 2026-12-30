@@ -38,11 +38,12 @@ test("evaluatePasswordPolicy enforces min 6, max 128, letter+digit, 4 distinct a
 });
 
 test("extractAndScrubResetToken extracts ?token= and immediately removes it from URL via history.replaceState", () => {
+    const sampleToken1 = "test-reset-".padEnd(36, "a");
     let replacedUrl = null;
     const mockWin = {
         location: {
             pathname: "/reset-password.html",
-            search: "?token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789&utm=test"
+            search: `?token=${sampleToken1}&utm=test`
         },
         history: {
             replaceState(_state, _title, url) {
@@ -52,16 +53,17 @@ test("extractAndScrubResetToken extracts ?token= and immediately removes it from
     };
 
     const token = extractAndScrubResetToken(mockWin);
-    assert.equal(token, "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789");
+    assert.equal(token, sampleToken1);
     assert.equal(replacedUrl, "/reset-password.html?utm=test");
 
     // Clean URL with only ?token=
+    const sampleToken2 = "test-only-".padEnd(28, "b");
     let cleanReplaced = null;
     const onlyTokenWin = {
-        location: { pathname: "/reset-password.html", search: "?token=XYZ123456789012345678" },
+        location: { pathname: "/reset-password.html", search: `?token=${sampleToken2}` },
         history: { replaceState(_s, _t, url) { cleanReplaced = url; } }
     };
-    assert.equal(extractAndScrubResetToken(onlyTokenWin), "XYZ123456789012345678");
+    assert.equal(extractAndScrubResetToken(onlyTokenWin), sampleToken2);
     assert.equal(cleanReplaced, "/reset-password.html");
 
     // Missing token leaves history untouched

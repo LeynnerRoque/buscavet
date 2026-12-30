@@ -47,14 +47,15 @@ class PasswordRecoveryCryptoAndBaseUrlTest {
         String strongKey = randomStrongKey();
         OutboxPayloadCrypto crypto = new OutboxPayloadCrypto(strongKey, true);
 
-        String secretLink = "https://buscavet.com.br/reset-password.html?token=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+        String dummyToken = randomStrongKey();
+        String secretLink = "https://buscavet.com.br/reset-password.html?token=" + dummyToken;
         String aad = "PASSWORD_RESET:42";
 
         String enc1 = crypto.encrypt(secretLink, aad);
         String enc2 = crypto.encrypt(secretLink, aad);
 
         assertTrue(OutboxPayloadCrypto.isEncrypted(enc1));
-        assertFalse(enc1.contains("AbCdEfGhIjKlMnOpQrStUvWxYz"));
+        assertFalse(enc1.contains(dummyToken));
         assertNotEquals(enc1, enc2, "Random IV must produce unique ciphertexts");
         assertEquals(secretLink, crypto.decryptIfEncrypted(enc1, aad));
         assertEquals(secretLink, crypto.decryptIfEncrypted(enc2, aad));
