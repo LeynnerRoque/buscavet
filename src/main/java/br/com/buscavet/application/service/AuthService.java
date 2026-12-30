@@ -48,14 +48,31 @@ import java.util.regex.Pattern;
 @Slf4j
 public class AuthService {
     private static final Pattern SIMPLE_EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    public static final int MIN_PASSWORD_LENGTH = 10;
+    public static final int MIN_PASSWORD_LENGTH = 6;
     public static final int MAX_PASSWORD_LENGTH = 128;
     private static final Set<String> WEAK_PASSWORD_BLOCKLIST = Set.of(
+            // Numeric & keyboard sequences (6–12 chars)
+            "123456", "1234567", "12345678", "123456789",
             "1234567890", "12345678901", "123456789012",
-            "password12", "password123", "password1234",
-            "qwerty1234", "qwerty12345", "admin12345",
-            "buscavet123", "buscavet2026", "senha12345",
-            "senha123456", "iloveyou12", "abcdef1234"
+            "qwerty", "qwerty1", "qwerty12", "qwerty123", "qwerty1234", "qwerty12345",
+            "abc123", "123abc", "abc1234", "abcd1234", "abcdef1", "abcdef12", "abcdef123", "abcdef1234",
+            "1q2w3e", "1q2w3e4r", "q1w2e3", "q1w2e3r4", "a1b2c3", "a1b2c3d4",
+            // Portuguese common passwords (6–12 chars)
+            "senha1", "senha12", "senha123", "senha1234", "senha12345", "senha123456",
+            "mudar1", "mudar12", "mudar123", "mudar1234",
+            "teste1", "teste12", "teste123", "teste1234",
+            "brasil1", "brasil12", "brasil123",
+            "acesso1", "acesso12", "acesso123",
+            "usuario1", "usuario12",
+            // English common passwords (6–12 chars)
+            "password", "password1", "password12", "password123", "password1234",
+            "pass12", "pass123", "pass1234", "pass12345",
+            "admin1", "admin12", "admin123", "admin1234", "admin12345",
+            "welcome1", "welcome12", "letmein1", "iloveyou1", "iloveyou12",
+            "test12", "test123", "test1234",
+            "user12", "user123", "user1234",
+            // Brand-trivial passwords
+            "buscavet1", "buscavet12", "buscavet123", "buscavet2026"
     );
 
     private final VetAccountRepository accountRepository;

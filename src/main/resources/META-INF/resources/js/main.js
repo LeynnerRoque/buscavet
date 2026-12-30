@@ -1,7 +1,7 @@
 import { EstablishmentApiService } from "./services/EstablishmentApiService.js";
 import { GeocodingService } from "./services/GeocodingService.js";
 import { UserPreferencesService } from "./services/UserPreferencesService.js";
-import { I18nService } from "./i18n/I18nService.js?v=20261222-chat1";
+import { I18nService } from "./i18n/I18nService.js?v=20261230-auth1";
 import { VeterinarianStore } from "./state/VeterinarianStore.js";
 import { MapView } from "./map/MapView.js";
 import { VeterinarianProfileView } from "./ui/VeterinarianProfileView.js";
@@ -10,6 +10,7 @@ import { SearchBarView } from "./ui/SearchBarView.js";
 import { EstablishmentFilterView } from "./ui/EstablishmentFilterView.js";
 import { SettingsDrawerView } from "./ui/settings/SettingsDrawerView.js";
 import { trapFocusInContainer } from "./ui/FocusTrap.js";
+import { syncPasswordFieldConstraints } from "./ui/AuthPasswordPolicy.js";
 
 const CALIBRATED_LOCATION_KEY = "buscavet:calibrated-location";
 const TOKEN_KEY = "buscavet:auth-token";
@@ -444,9 +445,10 @@ function initAuthModal() {
         }
         if (nameGroup) nameGroup.hidden = isLoginMode;
         if (tutorExtraFields) tutorExtraFields.hidden = isLoginMode || !isTutor;
-        if (passwordInput) {
-            passwordInput.autocomplete = isLoginMode ? "current-password" : "new-password";
-        }
+        syncPasswordFieldConstraints(passwordInput, {
+            isLoginMode,
+            translate: (key) => i18n.t(key)
+        });
         if (submitEmailBtn) {
             const ctaKey = isLoginMode
                 ? (isTutor ? "auth.submitLoginTutor" : "auth.submitLoginVet")

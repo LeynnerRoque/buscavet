@@ -19,7 +19,7 @@ import static org.hamcrest.Matchers.notNullValue;
 
 /**
  * Security regression tests for medium/low audit findings:
- * - BV-AUD-011: Strong password policy (>=10 chars, letters+digits, weak blocklist) & /register rate limiting
+ * - BV-AUD-011: Password strength policy (>=6 chars, letters+digits, weak blocklist) & /register rate limiting
  * - BV-AUD-015: Private avatar access revoked on REJECTED requests & public vet profiles pagination cap
  */
 @QuarkusTest
@@ -41,8 +41,8 @@ class Phase3MediumSecurityRemediationTest {
     void enforcesPasswordStrengthPolicyAndRegistrationRateLimit() {
         String baseEmail = "pwd-sec-" + UUID.randomUUID().toString().substring(0, 8);
         String[] weakPasswords = {
-                "123456",            // too short (< 10)
-                "short123",          // 8 chars (< 10)
+                "ab12c",             // too short (5 chars < 6)
+                "123456",            // missing letter
                 "onlylettersnow",    // missing digit
                 "1234567890123",     // missing letter
                 "password123",       // common weak blocklist
