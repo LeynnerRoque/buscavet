@@ -861,6 +861,147 @@ class PasswordRecoveryAndResetSecurityTest {
                 .then().statusCode(401);
     }
 
+    @Test
+    void fullEndToEndJourneyAcrossHomeResetPageOutboxWorkerAndGlobalRevocation() {
+        clearPendingOutboxForCleanWorkerRun();
+        String email = uniqueEmail("e2e-full");
+        String oldPassword = "OrigE2E!26";
+        String newPassword = "  Vet#Cão 26  ";
+
+        // 1. Register & open 2 active sessions (Cookie + Bearer)
+        registerTutor(email, oldPassword);
+        Response loginDevice1 = loginTutor(email, oldPassword, "198.51.100.160");
+        Response loginDevice2 = loginTutor(email, oldPassword, "198.51.100.161");
+        String cookieDevice1 = loginDevice1.getCookie("BUSCAVET_SESSION");
+        String bearerDevice2 = loginDevice2.path("token");
+        given().cookie("BUSCAVET_SESSION", cookieDevice1).when().get("/api/auth/me").then().statusCode(200);
+        given().header("Authorization", "Bearer " + bearerDevice2).when().get("/api/auth/me").then().statusCode(200);
+
+        // 2. Public Home serves forgot-password modal controls
+        String homeHtml = given().when().get("/")
+                .then().statusCode(200)
+                .extract().asString();
+        assertTrue(homeHtml.contains("id=\"open-forgot-password\""));
+        assertTrue(homeHtml.contains("id=\"forgot-password-form\""));
+
+        // 3. Request recovery via POST /api/auth/password/forgot
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.162")
+                .body(Map.of("email", email))
+                .when().post("/api/auth/password/forgot")
+                .then().statusCode(200)
+                .header("Referrer-Policy", equalTo("no-referrer"))
+                .header("Cache-Control", equalTo("no-store"))
+                .body("message", equalTo(PasswordRecoveryService.GENERIC_FORGOT_MESSAGE));
+
+        // 4. Outbox stores encrypted payload; worker decrypts, delivers reset link, and redacts DB row
+        EmailOutboxEntity pendingReset = findLatestPasswordResetOutbox(email);
+        assertTrue(OutboxPayloadCrypto.isEncrypted(pendingReset.textBody));
+        List<EmailMessage> delivered = new CopyOnWriteArrayList<>();
+        outboxWorker.setSenderOverrideForTest(delivered::add);
+        outboxWorker.processPendingBatch();
+
+        assertEquals(1, delivered.size());
+        Matcher linkMatcher = RESET_TOKEN_URL_PATTERN.matcher(delivered.get(0).textBody());
+        assertTrue(linkMatcher.find(), "Delivered recovery email must include /reset-password.html?token=...");
+        String rawToken = linkMatcher.group(1);
+
+        EmailOutboxEntity afterSend = findOutboxFresh(pendingReset.id);
+        assertEquals(EmailOutboxStatus.SENT, afterSend.status);
+        assertEquals(OutboxPayloadCrypto.REDACTED_PLACEHOLDER, afterSend.textBody);
+        assertEquals(OutboxPayloadCrypto.REDACTED_PLACEHOLDER, afterSend.htmlBody);
+
+        // 5. Dedicated /reset-password.html page & JS module served with strict no-referrer, no-store & CSP
+        String resetPageHtml = given().when().get("/reset-password.html")
+                .then().statusCode(200)
+                .header("Referrer-Policy", equalTo("no-referrer"))
+                .header("Cache-Control", equalTo("no-store"))
+                .header("Pragma", equalTo("no-cache"))
+                .header("Content-Security-Policy", notNullValue())
+                .extract().asString();
+        assertTrue(resetPageHtml.contains("id=\"reset-password-form\""));
+        assertTrue(resetPageHtml.contains("<meta name=\"referrer\" content=\"no-referrer\">"));
+
+        given().when().get("/js/reset-password.js")
+                .then().statusCode(200);
+
+        // 6. Validate token via POST body -> valid=true
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.163")
+                .body(Map.of("token", rawToken))
+                .when().post("/api/auth/password/validate-reset-token")
+                .then().statusCode(200)
+                .header("Referrer-Policy", equalTo("no-referrer"))
+                .header("Cache-Control", equalTo("no-store"))
+                .body("valid", equalTo(true));
+
+        // 7. Weak password rejected (400) without consuming token
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.163")
+                .body(Map.of("token", rawToken, "newPassword", "abc123"))
+                .when().post("/api/auth/password/reset")
+                .then().statusCode(400);
+
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.163")
+                .body(Map.of("token", rawToken))
+                .when().post("/api/auth/password/validate-reset-token")
+                .then().statusCode(200).body("valid", equalTo(true));
+
+        // 8. Reset succeeds with exact spaces/Unicode password, no auto-login, enqueues confirmation email
+        Response resetResp = given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.164")
+                .body(Map.of("token", rawToken, "newPassword", newPassword))
+                .when().post("/api/auth/password/reset")
+                .then().statusCode(200)
+                .header("Referrer-Policy", equalTo("no-referrer"))
+                .header("Cache-Control", equalTo("no-store"))
+                .body("message", equalTo(PasswordRecoveryService.RESET_SUCCESS_MESSAGE))
+                .extract().response();
+        String postResetCookie = resetResp.getCookie("BUSCAVET_SESSION");
+        assertTrue(postResetCookie == null || postResetCookie.isEmpty());
+
+        // Deliver confirmation email via worker
+        outboxWorker.processPendingBatch();
+        assertEquals(2, delivered.size());
+        assertTrue(delivered.get(1).subject().contains("alterada"));
+
+        // 9. Replay blocked
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.165")
+                .body(Map.of("token", rawToken))
+                .when().post("/api/auth/password/validate-reset-token")
+                .then().statusCode(200).body("valid", equalTo(false));
+
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.165")
+                .body(Map.of("token", rawToken, "newPassword", "OutraForte!99"))
+                .when().post("/api/auth/password/reset")
+                .then().statusCode(400);
+
+        // 10. All prior sessions (Cookie & Bearer) revoked immediately
+        given().cookie("BUSCAVET_SESSION", cookieDevice1).when().get("/api/auth/me").then().statusCode(401);
+        given().header("Authorization", "Bearer " + bearerDevice2).when().get("/api/auth/me").then().statusCode(401);
+
+        // 11. Old and trimmed passwords rejected; exact new password logs in cleanly
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.166")
+                .body(Map.of("email", email, "password", oldPassword, "role", "TUTOR"))
+                .when().post("/api/auth/login")
+                .then().statusCode(401);
+
+        given().contentType(ContentType.JSON)
+                .header("X-Forwarded-For", "198.51.100.167")
+                .body(Map.of("email", email, "password", newPassword.trim(), "role", "TUTOR"))
+                .when().post("/api/auth/login")
+                .then().statusCode(401);
+
+        Response newLogin = loginTutor(email, newPassword, "198.51.100.168");
+        given().header("Authorization", "Bearer " + newLogin.path("token"))
+                .when().get("/api/auth/me")
+                .then().statusCode(200);
+    }
+
     static final class MutableClock extends Clock {
         private volatile Instant current;
 

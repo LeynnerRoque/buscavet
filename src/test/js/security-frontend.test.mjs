@@ -43,7 +43,7 @@ test("BV-AUD-008: frontend never persists session token in localStorage or reads
 });
 
 test("BV-AUD-009: HTML pages contain zero inline <script> blocks and load external /js/theme-init.js", () => {
-    const htmlPages = ["index.html", "user-home.html", "vet-home.html"];
+    const htmlPages = ["index.html", "user-home.html", "vet-home.html", "reset-password.html"];
     const themeInitPath = path.join(jsDir, "theme-init.js");
     assert.ok(fs.existsSync(themeInitPath), "Arquivo /js/theme-init.js deve existir");
 

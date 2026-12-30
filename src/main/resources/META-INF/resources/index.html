@@ -12,11 +12,11 @@
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://tiles.openfreemap.org">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css" integrity="sha384-Nq6PQ+9vJPvw7U/VfDELyrWoGQMsy0gi6QShhaSrGzkpF5KkM40csg2leky+YMTd" crossorigin="anonymous">
-    <link rel="stylesheet" href="/css/styles.css?v=20261229-minimal1">
-    <link rel="stylesheet" href="/css/design-system.css?v=20261229-minimal1">
-    <link rel="stylesheet" href="/css/minimal-redesign.css?v=20261229-minimal1">
+    <link rel="stylesheet" href="/css/styles.css?v=20261230-auth2">
+    <link rel="stylesheet" href="/css/design-system.css?v=20261230-auth2">
+    <link rel="stylesheet" href="/css/minimal-redesign.css?v=20261230-auth2">
     <script src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js" integrity="sha384-lwoweBvLd/SJV/pFn4C9Dj9MR+0hltVUArfmLy5PPNG2vOnTCmy+w+gxbO/wzFgH" crossorigin="anonymous"></script>
-    <script type="module" src="/js/main.js?v=20261229-minimal1"></script>
+    <script type="module" src="/js/main.js?v=20261230-auth2"></script>
 </head>
 <body>
 <a class="skip-link" href="#map-section" data-i18n="app.skipToMap">Pular para o mapa</a>
@@ -634,6 +634,10 @@
         <label for="auth-password" data-i18n="auth.password">Senha</label>
         <input id="auth-password" name="password" type="password" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="Mínimo de 6 caracteres (letras e números)" data-i18n-placeholder="auth.passwordPlaceholder">
 
+        <div class="auth-forgot-row" id="auth-forgot-row" hidden>
+            <button type="button" class="auth-link-button auth-forgot-link" id="open-forgot-password" data-i18n="auth.recovery.forgotLink">Esqueceu sua senha?</button>
+        </div>
+
         <div id="tutor-extra-fields">
             <div class="coordinate-grid">
                 <div>
@@ -659,6 +663,24 @@
         </div>
 
         <button type="submit" class="submit-button" id="submit-email-auth">Criar conta de tutor</button>
+    </form>
+
+    <form class="auth-email-form auth-recovery-form" id="forgot-password-form" hidden>
+        <p class="settings-hint auth-recovery-intro" id="forgot-password-intro" data-i18n="auth.recovery.description">
+            Informe o e-mail cadastrado na sua conta. Se houver uma conta elegível com senha local, enviaremos um link temporário de uso único para redefinição.
+        </p>
+
+        <label for="forgot-email" data-i18n="auth.email">E-mail</label>
+        <input id="forgot-email" name="email" type="email" required maxlength="180" autocomplete="email" placeholder="seuemail@exemplo.com.br" data-i18n-placeholder="auth.emailPlaceholder">
+
+        <div class="auth-recovery-actions">
+            <button type="submit" class="submit-button" id="submit-forgot-password" data-i18n="auth.recovery.submit">Enviar link de recuperação</button>
+            <button type="button" class="text-button auth-recovery-back-btn" id="back-to-login" data-i18n="auth.recovery.backToLogin">Voltar para o login</button>
+        </div>
+
+        <p class="settings-hint auth-recovery-note" data-i18n="auth.recovery.oidcNote">
+            Se você criou sua conta usando Google ou Microsoft, basta entrar diretamente pelo botão do provedor.
+        </p>
     </form>
 
     <p class="drawer-message" id="auth-modal-message" role="status" aria-live="polite"></p>
